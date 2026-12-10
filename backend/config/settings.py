@@ -294,7 +294,6 @@ PAYPAL_CANCEL_URL = env("PAYPAL_CANCEL_URL")
 #-------------------------PAYSTACK CONFIG-------------------------
 PAYSTACK_SECRET_KEY = env("PAYSTACK_SECRET_KEY")
 
-
 #------------------------- CLOUDFLARE CONFIG--------------------
 R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID")
 R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY")

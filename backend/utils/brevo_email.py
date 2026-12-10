@@ -224,7 +224,8 @@ def send_order_cancellation_email(
     payment_method_lower = str(payment_method).lower()
 
     payment_method_display = {
-        "stripe": "Stripe",
+        "stripe": "Card",
+        "card": "Card",
         "mpesa": "M-PESA",
         "airtel": "Airtel Money",
         "paypal": "PayPal",

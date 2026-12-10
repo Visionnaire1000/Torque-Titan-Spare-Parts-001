@@ -160,11 +160,18 @@ const Checkout = (): React.JSX.Element => {
           return true;
         }
 
-        if (data.expired === true) {
+        if (
+          data.status === "failed" ||
+          data.status === "timeout" ||
+          data.status === "abandoned" ||
+          data.expired === true
+        ) {
           toast.error(
             data.message ||
-              t("checkout.errors.paymentExpired")
+              t("checkout.errors.mobileMoneyFailed")
           );
+
+          navigate("/payment-cancel?method=paystack");
 
           return false;
         }
@@ -326,6 +333,8 @@ const Checkout = (): React.JSX.Element => {
           data.message ||
             t("checkout.errors.mobileMoneyFailed")
         );
+
+        navigate("/payment-cancel?method=paystack");
 
         return;
       }

@@ -765,6 +765,8 @@ const BuyerOrders: React.FC = () => {
         sm:px-5
         lg:ml-[140px]
         max-[480px]:mb-10
+        max-[480px]:mt-[150px]
+        max-[780px]:mt-[150px]
       "
     >
       <ToastContainer
