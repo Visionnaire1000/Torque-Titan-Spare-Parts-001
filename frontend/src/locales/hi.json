@@ -112,7 +112,11 @@
     "clearCartTitle": "क्या आप अपना कार्ट खाली करना चाहते हैं?",
     "clearCartDescription": "क्या आप अपने कार्ट से सभी {{count}} सामान हटाना चाहते हैं?",
     "closeClearDialog": "कार्ट खाली करने वाला संवाद बंद करें",
-    "cancel": "रद्द करें"
+    "cancel": "रद्द करें",
+    "itemUnavailableTitle": "सामान उपलब्ध नहीं है",
+    "unavailableItemsNotice": "आपके कार्ट में कुछ सामान अब उपलब्ध नहीं हैं।",
+    "outOfStock": "स्टॉक में उपलब्ध नहीं",
+    "removeUnavailableBeforeCheckout": "चेकआउट करने से पहले कृपया अनुपलब्ध सामान हटा दें।"
   },
   "itemDetails": {
     "loadError": "स्पेयर पार्ट्स लोड नहीं हो सके। कृपया अपना इंटरनेट कनेक्शन जाँचें और पुनः प्रयास करें।",
@@ -523,6 +527,8 @@
     "orderNumber": "ऑर्डर #{{id}}",
     "sparePartFallback": "स्पेयर पार्ट",
     "sparePartFor": "के लिए",
+    "itemOutOfStock": "यह सामान स्टॉक में नहीं है और अब उपलब्ध नहीं है।",
+    "outOfStock": "स्टॉक में उपलब्ध नहीं",
     "categories": {
       "tyre": "टायर",
       "rim": "रिम",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "\"{{search}}\" से मेल खाने वाला कोई {{status}} ऑर्डर नहीं है। कोई अन्य ऑर्डर ID आज़माएँ।",
     "sparePart": "स्पेयर पार्ट",
     "sparePartUnavailable": "स्पेयर पार्ट उपलब्ध नहीं है",
+    "outOfStock": "स्टॉक में उपलब्ध नहीं",
     "forVehicle": "{{vehicle}} के लिए",
     "quantity": "मात्रा",
     "unitPrice": "प्रति इकाई कीमत",

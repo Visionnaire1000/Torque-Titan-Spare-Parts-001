@@ -112,7 +112,11 @@
     "clearCartTitle": "确定要清空购物车吗？",
     "clearCartDescription": "确定要从购物车中移除全部 {{count}} 件商品吗？",
     "closeClearDialog": "关闭清空购物车对话框",
-    "cancel": "取消"
+    "cancel": "取消",
+    "itemUnavailableTitle": "缺货商品",
+    "unavailableItemsNotice": "您的购物车中有些商品已不再有货。",
+    "outOfStock": "缺货",
+    "removeUnavailableBeforeCheckout": "请先从购物车中移除缺货商品，然后再继续结账。"
   },
   "itemDetails": {
     "loadError": "无法加载汽车配件。请检查网络连接后重试。",
@@ -523,6 +527,8 @@
     "orderNumber": "订单 #{{id}}",
     "sparePartFallback": "汽车配件",
     "sparePartFor": "适用于",
+    "itemOutOfStock": "此商品已缺货，无法继续购买。",
+    "outOfStock": "缺货",
     "categories": {
       "tyre": "轮胎",
       "rim": "轮毂",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "没有{{status}}订单符合\"{{search}}\"。请尝试其他订单编号。",
     "sparePart": "汽车配件",
     "sparePartUnavailable": "汽车配件不可用",
+    "outOfStock": "缺货",
     "forVehicle": "适用于{{vehicle}}",
     "quantity": "数量",
     "unitPrice": "单价",

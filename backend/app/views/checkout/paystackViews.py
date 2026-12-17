@@ -21,6 +21,8 @@ from app.models import (
     CartItems,
 )
 
+from app.websocket_utils import broadcast_admin_event
+
 from utils.tasks import (
     send_order_confirmation_email_task,
 )
@@ -224,8 +226,26 @@ def mark_order_as_paid(
             order.user
         )
 
-        customer_email = order.user.email
         order_id_value = str(order.id)
+
+        broadcast_admin_event(
+            "admin_order_updated",
+            {
+                "order_id": order_id_value,
+                "status": order.status,
+                "paid": True,
+            },
+        )
+
+        broadcast_admin_event(
+            "admin_revenue_analytics_updated",
+            {
+                "order_id": order_id_value,
+                "reason": "order_paid",
+            },
+        )
+
+        customer_email = order.user.email
         payment_method = order.payment_method
 
         transaction.on_commit(
@@ -558,7 +578,6 @@ def refund_paystack_order(order):
         )
 
         return response_data
-
 
 
 # --------------------------- CREATE PAYSTACK CHECKOUT SESSION ---------------------------
@@ -937,6 +956,15 @@ class CreatePaystackSessionView(APIView):
                     payment_data.get(
                         "display_text"
                     )
+                )
+
+                broadcast_admin_event(
+                    "admin_order_updated",
+                    {
+                        "order_id": str(order.id),
+                        "status": order.status,
+                        "paid": order.paid,
+                    },
                 )
 
         except ValueError as exc:

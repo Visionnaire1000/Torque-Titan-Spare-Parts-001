@@ -112,7 +112,11 @@
     "clearCartTitle": "¿Vaciar tu carrito?",
     "clearCartDescription": "¿Eliminar los {{count}} artículo(s) de tu carrito?",
     "closeClearDialog": "Cerrar el diálogo para vaciar el carrito",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "itemUnavailableTitle": "Artículo no disponible",
+    "unavailableItemsNotice": "Algunos artículos de tu carrito ya no están disponibles.",
+    "outOfStock": "Agotado",
+    "removeUnavailableBeforeCheckout": "Elimina los artículos no disponibles antes de continuar con el pago."
   },
   "itemDetails": {
     "loadError": "No se pudieron cargar los repuestos. Comprueba tu conexión e inténtalo de nuevo.",
@@ -523,6 +527,8 @@
     "orderNumber": "Pedido n.º {{id}}",
     "sparePartFallback": "Repuesto",
     "sparePartFor": "para",
+    "itemOutOfStock": "Este artículo está agotado y ya no está disponible.",
+    "outOfStock": "Agotado",
     "categories": {
       "tyre": "Neumático",
       "rim": "Llanta",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "Ningún pedido {{status}} coincide con \"{{search}}\". Prueba con otro ID de pedido.",
     "sparePart": "Repuesto",
     "sparePartUnavailable": "Repuesto no disponible",
+    "outOfStock": "Agotado",
     "forVehicle": "para {{vehicle}}",
     "quantity": "Cantidad",
     "unitPrice": "Precio unitario",

@@ -112,7 +112,11 @@
     "clearCartTitle": "カートを空にしますか？",
     "clearCartDescription": "カート内の{{count}}個の商品をすべて削除しますか？",
     "closeClearDialog": "カートを空にするダイアログを閉じる",
-    "cancel": "キャンセル"
+    "cancel": "キャンセル",
+    "itemUnavailableTitle": "商品を利用できません",
+    "unavailableItemsNotice": "カート内に利用できなくなった商品があります。",
+    "outOfStock": "在庫切れ",
+    "removeUnavailableBeforeCheckout": "購入手続きに進む前に、在庫切れの商品を削除してください。"
   },
   "itemDetails": {
     "loadError": "自動車部品を読み込めません。接続を確認して、もう一度お試しください。",
@@ -523,6 +527,8 @@
     "orderNumber": "注文番号 #{{id}}",
     "sparePartFallback": "自動車部品",
     "sparePartFor": "用",
+    "itemOutOfStock": "この商品は在庫切れで、現在ご利用いただけません。",
+    "outOfStock": "在庫切れ",
     "categories": {
       "tyre": "タイヤ",
       "rim": "ホイール",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "「{{search}}」に一致する{{status}}の注文はありません。別の注文IDをお試しください。",
     "sparePart": "自動車部品",
     "sparePartUnavailable": "自動車部品を利用できません",
+    "outOfStock": "在庫切れ",
     "forVehicle": "{{vehicle}}用",
     "quantity": "数量",
     "unitPrice": "単価",

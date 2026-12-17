@@ -1365,7 +1365,7 @@ const ItemsManagement = (): ReactElement => {
                           <div className="mt-0.5 flex items-center justify-between gap-1">
                             <p className="truncate text-sm font-bold text-red-600 sm:text-base lg:text-lg">
                               KES{" "}
-                              {Number(part.marked_price).toLocaleString()}
+                              {Number(part.buying_price).toLocaleString()}
                             </p>
 
                             <span className="hidden text-xs font-semibold text-[#004080] sm:inline">

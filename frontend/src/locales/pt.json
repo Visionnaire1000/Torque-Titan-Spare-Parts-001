@@ -112,7 +112,11 @@
     "clearCartTitle": "Esvaziar o seu carrinho?",
     "clearCartDescription": "Remover todos os {{count}} artigo(s) do seu carrinho?",
     "closeClearDialog": "Fechar a janela de confirmação para esvaziar o carrinho",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "itemUnavailableTitle": "Artigos indisponíveis",
+    "unavailableItemsNotice": "Alguns artigos do seu carrinho já não estão disponíveis para compra.",
+    "outOfStock": "Esgotado",
+    "removeUnavailableBeforeCheckout": "Remova os artigos indisponíveis antes de avançar para a finalização da compra."
   },
   "itemDetails": {
     "loadError": "Não foi possível carregar as peças sobresselentes. Verifique a sua ligação e tente novamente.",
@@ -523,6 +527,8 @@
     "orderNumber": "Encomenda n.º {{id}}",
     "sparePartFallback": "Peça sobresselente",
     "sparePartFor": "para",
+    "itemOutOfStock": "Este artigo está esgotado e já não está disponível para compra.",
+    "outOfStock": "Esgotado",
     "categories": {
       "tyre": "Pneu",
       "rim": "Jante",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "Nenhuma encomenda {{status}} corresponde a \"{{search}}\". Experimente outro ID de encomenda.",
     "sparePart": "Peça sobresselente",
     "sparePartUnavailable": "Peça sobresselente indisponível",
+    "outOfStock": "Esgotado",
     "forVehicle": "para {{vehicle}}",
     "quantity": "Quantidade",
     "unitPrice": "Preço unitário",

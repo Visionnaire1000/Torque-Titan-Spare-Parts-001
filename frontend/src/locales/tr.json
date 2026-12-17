@@ -112,7 +112,11 @@
     "clearCartTitle": "Sepetinizi temizlemek istiyor musunuz?",
     "clearCartDescription": "Sepetinizdeki {{count}} ürünü kaldırmak istiyor musunuz?",
     "closeClearDialog": "Sepeti temizleme penceresini kapat",
-    "cancel": "İptal"
+    "cancel": "İptal",
+    "itemUnavailableTitle": "Mevcut Olmayan Ürünler",
+    "unavailableItemsNotice": "Sepetinizdeki bazı ürünler artık mevcut değil.",
+    "outOfStock": "Stokta Yok",
+    "removeUnavailableBeforeCheckout": "Ödeme işlemine devam etmeden önce lütfen mevcut olmayan ürünleri sepetinizden kaldırın."
   },
   "itemDetails": {
     "loadError": "Yedek parçalar yüklenemedi. Lütfen bağlantınızı kontrol edip tekrar deneyin.",
@@ -523,6 +527,8 @@
     "orderNumber": "Sipariş #{{id}}",
     "sparePartFallback": "Yedek parça",
     "sparePartFor": "için",
+    "itemOutOfStock": "Bu ürün stokta yoktur ve artık satın alınamaz.",
+    "outOfStock": "Stokta Yok",
     "categories": {
       "tyre": "Lastik",
       "rim": "Jant",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "\"{{search}}\" ile eşleşen {{status}} durumunda sipariş yok. Başka bir sipariş ID'si deneyin.",
     "sparePart": "Yedek parça",
     "sparePartUnavailable": "Yedek parça mevcut değil",
+    "outOfStock": "Stokta Yok",
     "forVehicle": "{{vehicle}} için",
     "quantity": "Miktar",
     "unitPrice": "Birim Fiyat",

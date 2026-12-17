@@ -1,3 +1,4 @@
+
 import { useState, useEffect, type SyntheticEvent } from "react";
 import { CreditCard, Smartphone } from "lucide-react";
 import { useCart, type CartItem } from "../../../contexts/CartContext";
@@ -6,7 +7,6 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-toastify";
 import config from "../../../config";
-
 
 interface Address {
   street: string;
@@ -25,6 +25,7 @@ interface CheckoutResponse {
   display_text?: string;
   error?: string;
   message?: string;
+  detail?: string;
   paid?: boolean;
   expired?: boolean;
   payment_status?: string;
@@ -61,6 +62,39 @@ const Checkout = (): React.JSX.Element => {
     country: "",
   });
 
+  const getErrorMessage = async (
+    response: Response
+  ): Promise<string> => {
+    let providerMessage = "";
+
+    try {
+      const data: CheckoutResponse = await response.json();
+
+      providerMessage =
+        data.message ||
+        data.error ||
+        data.detail ||
+        data.display_text ||
+        "";
+    } catch {
+      providerMessage = "";
+    }
+
+    if (providerMessage) {
+      console.error("Payment provider error:", {
+        status: response.status,
+        message: providerMessage,
+      });
+    } else {
+      console.error("Payment request failed:", {
+        status: response.status,
+        statusText: response.statusText,
+      });
+    }
+
+    return t("checkout.errors.startPayment");
+  };
+
   useEffect(() => {
     if (!user) {
       setAddressLoading(false);
@@ -95,12 +129,12 @@ const Checkout = (): React.JSX.Element => {
         };
 
         if (!response.ok) {
-          toast.error(
-            data.message ||
-              data.error ||
-              t("checkout.errors.loadAddress")
-          );
+          console.error("Address loading failed:", {
+            status: response.status,
+            message: data.message || data.error,
+          });
 
+          toast.error(t("checkout.errors.loadAddress"));
           return;
         }
 
@@ -112,7 +146,6 @@ const Checkout = (): React.JSX.Element => {
         });
       } catch (error) {
         console.error("Failed to load address:", error);
-
         toast.error(t("checkout.errors.loadAddress"));
       } finally {
         setAddressLoading(false);
@@ -147,10 +180,10 @@ const Checkout = (): React.JSX.Element => {
           await response.json();
 
         if (!response.ok) {
-          console.error(
-            "Paystack verification failed:",
-            data
-          );
+          console.error("Paystack verification failed:", {
+            status: response.status,
+            message: data.message || data.error || data.detail,
+          });
 
           await wait();
           continue;
@@ -166,23 +199,19 @@ const Checkout = (): React.JSX.Element => {
           data.status === "abandoned" ||
           data.expired === true
         ) {
+          console.error("Paystack payment was unsuccessful:", data);
+
           toast.error(
-            data.message ||
-              t("checkout.errors.mobileMoneyFailed")
+            t("checkout.errors.mobileMoneyFailed")
           );
 
           navigate("/payment-cancel?method=paystack");
-
           return false;
         }
 
         await wait();
       } catch (error) {
-        console.error(
-          "Paystack verification error:",
-          error
-        );
-
+        console.error("Paystack verification error:", error);
         await wait();
       }
     }
@@ -213,10 +242,7 @@ const Checkout = (): React.JSX.Element => {
       !address.city.trim() ||
       !address.country.trim()
     ) {
-      toast.error(
-        t("checkout.errors.missingAddress")
-      );
-
+      toast.error(t("checkout.errors.missingAddress"));
       return;
     }
 
@@ -224,10 +250,7 @@ const Checkout = (): React.JSX.Element => {
       paymentMethod === "paystack" &&
       !mobileMoneyPhone.trim()
     ) {
-      toast.error(
-        t("checkout.errors.missingPhone")
-      );
-
+      toast.error(t("checkout.errors.missingPhone"));
       return;
     }
 
@@ -271,25 +294,20 @@ const Checkout = (): React.JSX.Element => {
         }
       );
 
-      const data: CheckoutResponse =
-        await response.json();
-
       if (!response.ok) {
-        toast.error(
-          data.message ||
-            data.error ||
-            t("checkout.errors.startPayment")
-        );
+        const errorMessage =
+          await getErrorMessage(response);
 
+        toast.error(errorMessage);
         return;
       }
 
+      const data: CheckoutResponse =
+        await response.json();
+
       if (paymentMethod === "stripe") {
         if (!data.checkout_url) {
-          toast.error(
-            t("checkout.errors.stripeUrl")
-          );
-
+          toast.error(t("checkout.errors.stripeUrl"));
           return;
         }
 
@@ -299,18 +317,12 @@ const Checkout = (): React.JSX.Element => {
 
       if (paymentMethod === "paypal") {
         if (!data.approval_url) {
-          toast.error(
-            t("checkout.errors.paypalUrl")
-          );
-
+          toast.error(t("checkout.errors.paypalUrl"));
           return;
         }
 
         if (data.id) {
-          localStorage.setItem(
-            "paypal_order_id",
-            data.id
-          );
+          localStorage.setItem("paypal_order_id", data.id);
         }
 
         if (data.order_id) {
@@ -329,13 +341,13 @@ const Checkout = (): React.JSX.Element => {
         data.status === "timeout" ||
         data.status === "abandoned"
       ) {
+        console.error("Paystack payment initiation failed:", data);
+
         toast.error(
-          data.message ||
-            t("checkout.errors.mobileMoneyFailed")
+          t("checkout.errors.mobileMoneyFailed")
         );
 
         navigate("/payment-cancel?method=paystack");
-
         return;
       }
 
@@ -343,7 +355,6 @@ const Checkout = (): React.JSX.Element => {
         toast.error(
           t("checkout.errors.paystackReference")
         );
-
         return;
       }
 
@@ -474,9 +485,7 @@ const Checkout = (): React.JSX.Element => {
               text-sm
             "
           >
-            <p>
-              {t("checkout.profileNotice")}
-            </p>
+            <p>{t("checkout.profileNotice")}</p>
           </div>
 
           <h3
@@ -505,17 +514,9 @@ const Checkout = (): React.JSX.Element => {
               type="button"
               onClick={() => setPaymentMethod("stripe")}
               className={`
-                flex
-                items-center
-                justify-center
-                gap-2
-                h-[52px]
-                px-4
-                rounded-lg
-                border
-                transition-all
-                duration-200
-                cursor-pointer
+                flex items-center justify-center gap-2
+                h-[52px] px-4 rounded-lg border
+                transition-all duration-200 cursor-pointer
                 ${
                   paymentMethod === "stripe"
                     ? "bg-[rgb(0,64,128)] text-white border-[rgb(0,64,128)]"
@@ -531,17 +532,9 @@ const Checkout = (): React.JSX.Element => {
               type="button"
               onClick={() => setPaymentMethod("paystack")}
               className={`
-                flex
-                items-center
-                justify-center
-                gap-2
-                h-[52px]
-                px-4
-                rounded-lg
-                border
-                transition-all
-                duration-200
-                cursor-pointer
+                flex items-center justify-center gap-2
+                h-[52px] px-4 rounded-lg border
+                transition-all duration-200 cursor-pointer
                 ${
                   paymentMethod === "paystack"
                     ? "bg-[rgb(0,64,128)] text-white border-[rgb(0,64,128)]"
@@ -559,16 +552,9 @@ const Checkout = (): React.JSX.Element => {
               type="button"
               onClick={() => setPaymentMethod("paypal")}
               className={`
-                flex
-                items-center
-                justify-center
-                h-[52px]
-                px-4
-                rounded-lg
-                border
-                transition-all
-                duration-200
-                cursor-pointer
+                flex items-center justify-center
+                h-[52px] px-4 rounded-lg border
+                transition-all duration-200 cursor-pointer
                 ${
                   paymentMethod === "paypal"
                     ? "border-[rgb(0,64,128)]"
@@ -588,28 +574,17 @@ const Checkout = (): React.JSX.Element => {
             <div className="mb-6">
               <div
                 className="
-                  grid
-                  grid-cols-2
-                  gap-3
-                  max-w-[360px]
-                  mb-4
-                  max-[480px]:max-w-full
+                  grid grid-cols-2 gap-3 max-w-[360px]
+                  mb-4 max-[480px]:max-w-full
                 "
               >
                 <button
                   type="button"
                   onClick={() => setMobileMoneyMethod("mpesa")}
                   className={`
-                    flex
-                    items-center
-                    justify-center
-                    h-[58px]
-                    px-4
-                    rounded-lg
-                    border
-                    transition-all
-                    duration-200
-                    cursor-pointer
+                    flex items-center justify-center
+                    h-[58px] px-4 rounded-lg border
+                    transition-all duration-200 cursor-pointer
                     ${
                       mobileMoneyMethod === "mpesa"
                         ? "border-[rgb(0,64,128)]"
@@ -620,12 +595,7 @@ const Checkout = (): React.JSX.Element => {
                   <img
                     src="https://i.imgur.com/ZJrVqS3.jpeg"
                     alt="M-PESA"
-                    className="
-                      h-[90%]
-                      max-w-[90%]
-                      object-contain
-                      rounded
-                    "
+                    className="h-[90%] max-w-[90%] object-contain rounded"
                   />
                 </button>
 
@@ -633,16 +603,9 @@ const Checkout = (): React.JSX.Element => {
                   type="button"
                   onClick={() => setMobileMoneyMethod("airtel")}
                   className={`
-                    flex
-                    items-center
-                    justify-center
-                    h-[58px]
-                    px-4
-                    rounded-lg
-                    border
-                    transition-all
-                    duration-200
-                    cursor-pointer
+                    flex items-center justify-center
+                    h-[58px] px-4 rounded-lg border
+                    transition-all duration-200 cursor-pointer
                     ${
                       mobileMoneyMethod === "airtel"
                         ? "border-[rgb(0,64,128)]"
@@ -653,30 +616,21 @@ const Checkout = (): React.JSX.Element => {
                   <img
                     src="https://i.imgur.com/NXJScUg.png"
                     alt="Airtel Money"
-                    className="
-                      h-[90%]
-                      max-w-[90%]
-                      object-contain
-                    "
+                    className="h-[90%] max-w-[90%] object-contain"
                   />
                 </button>
               </div>
 
               <div
                 className="
-                  mb-4
-                  max-w-[360px]
+                  mb-4 max-w-[360px]
                   max-[480px]:max-w-full
                 "
               >
                 <label
                   htmlFor="mobile-money-phone"
                   className="
-                    block
-                    mb-2
-                    text-sm
-                    font-semibold
-                    text-gray-700
+                    block mb-2 text-sm font-semibold text-gray-700
                   "
                 >
                   {mobileMoneyMethod === "mpesa"
@@ -694,33 +648,19 @@ const Checkout = (): React.JSX.Element => {
                   placeholder={t("checkout.mobileMoney.phonePlaceholder")}
                   autoComplete="tel"
                   className="
-                    w-full
-                    h-[46px]
-                    px-3
-                    rounded-lg
-                    bg-white
-                    border
-                    border-gray-300
-                    text-gray-700
-                    outline-none
-                    transition-colors
-                    duration-200
-                    focus:border-[rgb(0,64,128)]
-                    focus:ring-1
-                    focus:ring-[rgb(0,64,128)]
+                    w-full h-[46px] px-3 rounded-lg
+                    bg-white border border-gray-300
+                    text-gray-700 outline-none transition-colors
+                    duration-200 focus:border-[rgb(0,64,128)]
+                    focus:ring-1 focus:ring-[rgb(0,64,128)]
                   "
                 />
               </div>
 
               <div
                 className="
-                  p-4
-                  rounded-lg
-                  bg-white
-                  border
-                  border-gray-300
-                  text-gray-700
-                  text-sm
+                  p-4 rounded-lg bg-white border
+                  border-gray-300 text-gray-700 text-sm
                 "
               >
                 <p className="mb-2">
@@ -737,14 +677,8 @@ const Checkout = (): React.JSX.Element => {
           {paymentMethod === "paypal" && (
             <div
               className="
-                mb-6
-                p-4
-                rounded-lg
-                bg-white
-                border
-                border-gray-300
-                text-gray-700
-                text-sm
+                mb-6 p-4 rounded-lg bg-white
+                border border-gray-300 text-gray-700 text-sm
               "
             >
               {t("checkout.paypalNotice")}
@@ -765,15 +699,10 @@ const Checkout = (): React.JSX.Element => {
                 !mobileMoneyPhone.trim())
             }
             className="
-              w-full
-              p-[0.8rem]
-              rounded-lg
-              text-[1.1rem]
-              text-white
-              bg-[rgb(0,64,128)]
-              transition-colors
-              duration-300
-              cursor-pointer
+              w-full p-[0.8rem] rounded-lg
+              text-[1.1rem] text-white
+              bg-[rgb(0,64,128)] transition-colors
+              duration-300 cursor-pointer
               hover:bg-[rgb(3,32,59)]
               disabled:bg-[#ccc]
               disabled:cursor-not-allowed

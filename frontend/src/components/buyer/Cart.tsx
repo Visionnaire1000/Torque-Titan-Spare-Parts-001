@@ -3,10 +3,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCart } from "../../contexts/CartContext";
 import { useAuth } from "../../contexts/AuthContext";
-import { Trash2, PlusCircle, MinusCircle, ShoppingCart, X } from "lucide-react";
+import { Trash2, PlusCircle, MinusCircle, ShoppingCart, X, AlertTriangle } from "lucide-react";
 import { toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-
 
 const Cart = () => {
   const { t } = useTranslation();
@@ -25,6 +24,10 @@ const Cart = () => {
 
   const [showClearCartDialog, setShowClearCartDialog] =
     useState<boolean>(false);
+
+  const hasUnavailableItems = items.some(
+    (item) => !item.is_available
+  );
 
   const translateCategory = (value: string): string => {
     const normalized = value.trim().toLowerCase();
@@ -71,6 +74,16 @@ const Cart = () => {
         state: { from: "/cart" },
       });
 
+      return;
+    }
+
+    if (hasUnavailableItems) {
+      toast.error(
+        t("cart.removeUnavailableBeforeCheckout", {
+          defaultValue:
+            "Please remove unavailable items from your cart before checkout.",
+        })
+      );
       return;
     }
 
@@ -225,6 +238,37 @@ const Cart = () => {
           lg:mt-[50px]
         "
       >
+        {hasUnavailableItems && (
+          <div
+            role="alert"
+            className="
+              mb-5
+              rounded-lg
+              border
+              border-amber-200
+              bg-amber-50
+              px-4
+              py-3
+              text-sm
+              text-amber-800
+            "
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle
+                size={19}
+                className="mt-0.5 shrink-0"
+              />
+
+              <p>
+                {t("cart.unavailableItemsNotice", {
+                  defaultValue:
+                    "Some items in your cart are out of stock. Remove these items before proceeding to checkout.",
+                })}
+              </p>
+            </div>
+          </div>
+        )}
+
         <div
           className="
             flex
@@ -270,184 +314,284 @@ const Cart = () => {
                 </thead>
 
                 <tbody>
-                  {items.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="border-t border-[#e0e0e0]"
-                    >
-                      <td className="p-4 text-left">
-                        <div className="flex flex-col items-start gap-3">
-                          <Link
-                            to={`/items/${item.sparepart_id}`}
-                            className="block"
-                          >
-                            <img
-                              src={item.image}
-                              alt={item.brand}
-                              className="
-                                mx-auto
-                                ml-2
-                                h-auto
-                                w-20
-                                rounded
-                                object-cover
-                                shadow-[0_1px_4px_rgba(0,0,0,0.2)]
-                                sm:w-24
-                              "
-                            />
-                          </Link>
+                  {items.map((item) => {
+                    const unavailable = !item.is_available;
 
-                          <p
-                            className="
-                              text-center
-                              text-md
-                              font-bold
-                              text-black
-                            "
+                    return (
+                      <tr
+                        key={item.id}
+                        className={`
+                          border-t
+                          border-[#e0e0e0]
+                          transition-colors
+                          duration-200
+                          ${
+                            unavailable
+                              ? "bg-gray-50/80"
+                              : ""
+                          }
+                        `}
+                      >
+                        <td className="p-4 text-left">
+                          <div
+                            className={`
+                              flex
+                              flex-col
+                              items-start
+                              gap-3
+                              ${
+                                unavailable
+                                  ? "opacity-55"
+                                  : ""
+                              }
+                            `}
                           >
-                            {getProductLabel(
-                              item.brand,
-                              item.category,
-                              item.vehicle_type
+                            {unavailable ? (
+                              <div className="block">
+                                <img
+                                  src={item.image}
+                                  alt={item.brand}
+                                  className="
+                                    mx-auto
+                                    ml-2
+                                    h-auto
+                                    w-20
+                                    rounded
+                                    object-cover
+                                    shadow-[0_1px_4px_rgba(0,0,0,0.2)]
+                                    grayscale
+                                    sm:w-24
+                                  "
+                                />
+                              </div>
+                            ) : (
+                              <Link
+                                to={`/items/${item.sparepart_id}`}
+                                className="block"
+                              >
+                                <img
+                                  src={item.image}
+                                  alt={item.brand}
+                                  className="
+                                    mx-auto
+                                    ml-2
+                                    h-auto
+                                    w-20
+                                    rounded
+                                    object-cover
+                                    shadow-[0_1px_4px_rgba(0,0,0,0.2)]
+                                    sm:w-24
+                                  "
+                                />
+                              </Link>
                             )}
-                          </p>
-                        </div>
-                      </td>
 
-                      <td
-                        className="
-                          p-4
-                          text-left
-                          text-base
-                          font-semibold
-                          text-[rgb(255,0,0)]
-                        "
-                      >
-                        KES {item.buying_price.toLocaleString()}
-                      </td>
+                            <p
+                              className="
+                                text-center
+                                text-md
+                                font-bold
+                                text-black
+                              "
+                            >
+                              {getProductLabel(
+                                item.brand,
+                                item.category,
+                                item.vehicle_type
+                              )}
+                            </p>
 
-                      <td className="p-4 text-left">
-                        <div className="flex items-center">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateQuantity(
-                                item.id,
-                                item.quantity - 1
-                              )
+                            {unavailable && (
+                              <span
+                                className="
+                                  inline-flex
+                                  items-center
+                                  gap-1.5
+                                  rounded-md
+                                  border
+                                  border-red-200
+                                  bg-red-50
+                                  px-2.5
+                                  py-1
+                                  text-xs
+                                  font-bold
+                                  text-red-700
+                                "
+                              >
+                                <AlertTriangle size={14} />
+                                {t("cart.outOfStock", {
+                                  defaultValue: "Out of stock",
+                                })}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td
+                          className={`
+                            p-4
+                            text-left
+                            text-base
+                            font-semibold
+                            text-[rgb(255,0,0)]
+                            ${
+                              unavailable
+                                ? "opacity-45"
+                                : ""
                             }
-                            aria-label={t("cart.decreaseQuantity", {
-                              brand: item.brand,
-                            })}
-                            className="
-                              flex
-                              h-8
-                              w-8
-                              items-center
-                              justify-center
-                              rounded-md
-                              border
-                              border-[rgb(0,64,128)]
-                              bg-[rgb(0,64,128)]
-                              text-white
-                              transition-all
-                              duration-200
-                              cursor-pointer
-                              hover:border-[rgb(11,98,184)]
-                              hover:bg-[rgb(9,39,69)]
-                            "
-                          >
-                            <MinusCircle
-                              size={18}
-                              strokeWidth={2}
-                            />
-                          </button>
-
-                          <span
-                            className="
-                              inline-block
-                              w-8
-                              text-center
-                            "
-                          >
-                            {item.quantity}
-                          </span>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateQuantity(
-                                item.id,
-                                item.quantity + 1
-                              )
-                            }
-                            aria-label={t("cart.increaseQuantity", {
-                              brand: item.brand,
-                            })}
-                            className="
-                              flex
-                              h-8
-                              w-8
-                              items-center
-                              justify-center
-                              rounded-md
-                              border
-                              border-[rgb(0,64,128)]
-                              bg-[rgb(0,64,128)]
-                              text-white
-                              transition-all
-                              duration-200
-                              cursor-pointer
-                              hover:border-[rgb(11,98,184)]
-                              hover:bg-[rgb(9,39,69)]
-                            "
-                          >
-                            <PlusCircle
-                              size={18}
-                              strokeWidth={2}
-                            />
-                          </button>
-                        </div>
-                      </td>
-
-                      <td
-                        className="
-                          p-4
-                          text-left
-                          text-base
-                          font-semibold
-                          text-[rgb(255,0,0)]
-                        "
-                      >
-                        KES{" "}
-                        {(
-                          item.buying_price * item.quantity
-                        ).toLocaleString()}
-                      </td>
-
-                      <td className="p-4 text-left">
-                        <button
-                          type="button"
-                          onClick={() => removeItem(item.id)}
-                          aria-label={t("cart.removeItem", {
-                            brand: item.brand,
-                          })}
-                          className="
-                            ml-[25px]
-                            border-none
-                            bg-transparent
-                            text-[#e53e3e]
-                            transition-colors
-                            duration-200
-                            cursor-pointer
-                            hover:text-[#c53030]
-                          "
+                          `}
                         >
-                          <Trash2 size={22} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                          KES {item.buying_price.toLocaleString()}
+                        </td>
+
+                        <td className="p-4 text-left">
+                          <div
+                            className={`
+                              flex
+                              items-center
+                              ${
+                                unavailable
+                                  ? "opacity-40"
+                                  : ""
+                              }
+                            `}
+                          >
+                            <button
+                              type="button"
+                              disabled={unavailable}
+                              onClick={() =>
+                                updateQuantity(
+                                  item.id,
+                                  item.quantity - 1
+                                )
+                              }
+                              aria-label={t(
+                                "cart.decreaseQuantity",
+                                {
+                                  brand: item.brand,
+                                }
+                              )}
+                              className="
+                                flex
+                                h-8
+                                w-8
+                                items-center
+                                justify-center
+                                rounded-md
+                                border
+                                border-[rgb(0,64,128)]
+                                bg-[rgb(0,64,128)]
+                                text-white
+                                transition-all
+                                duration-200
+                                cursor-pointer
+                                hover:border-[rgb(11,98,184)]
+                                hover:bg-[rgb(9,39,69)]
+                                disabled:cursor-not-allowed
+                              "
+                            >
+                              <MinusCircle
+                                size={18}
+                                strokeWidth={2}
+                              />
+                            </button>
+
+                            <span
+                              className="
+                                inline-block
+                                w-8
+                                text-center
+                              "
+                            >
+                              {item.quantity}
+                            </span>
+
+                            <button
+                              type="button"
+                              disabled={unavailable}
+                              onClick={() =>
+                                updateQuantity(
+                                  item.id,
+                                  item.quantity + 1
+                                )
+                              }
+                              aria-label={t(
+                                "cart.increaseQuantity",
+                                {
+                                  brand: item.brand,
+                                }
+                              )}
+                              className="
+                                flex
+                                h-8
+                                w-8
+                                items-center
+                                justify-center
+                                rounded-md
+                                border
+                                border-[rgb(0,64,128)]
+                                bg-[rgb(0,64,128)]
+                                text-white
+                                transition-all
+                                duration-200
+                                cursor-pointer
+                                hover:border-[rgb(11,98,184)]
+                                hover:bg-[rgb(9,39,69)]
+                                disabled:cursor-not-allowed
+                              "
+                            >
+                              <PlusCircle
+                                size={18}
+                                strokeWidth={2}
+                              />
+                            </button>
+                          </div>
+                        </td>
+
+                        <td
+                          className={`
+                            p-4
+                            text-left
+                            text-base
+                            font-semibold
+                            text-[rgb(255,0,0)]
+                            ${
+                              unavailable
+                                ? "opacity-45"
+                                : ""
+                            }
+                          `}
+                        >
+                          KES{" "}
+                          {(
+                            item.buying_price * item.quantity
+                          ).toLocaleString()}
+                        </td>
+
+                        <td className="p-4 text-left">
+                          <button
+                            type="button"
+                            onClick={() => removeItem(item.id)}
+                            aria-label={t("cart.removeItem", {
+                              brand: item.brand,
+                            })}
+                            className="
+                              ml-[25px]
+                              border-none
+                              bg-transparent
+                              text-[#e53e3e]
+                              transition-colors
+                              duration-200
+                              cursor-pointer
+                              hover:text-[#c53030]
+                            "
+                          >
+                            <Trash2 size={22} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -519,6 +663,7 @@ const Cart = () => {
             <button
               type="button"
               onClick={handleCheckout}
+              disabled={hasUnavailableItems}
               className="
                 rounded-lg
                 bg-[rgb(0,64,128)]
@@ -530,10 +675,22 @@ const Cart = () => {
                 cursor-pointer
                 duration-200
                 hover:bg-[rgb(3,34,65)]
+                disabled:cursor-not-allowed
+                disabled:opacity-50
+                disabled:hover:bg-[rgb(0,64,128)]
               "
             >
               {t("cart.proceedToCheckout")}
             </button>
+
+            {hasUnavailableItems && (
+              <p className="mt-3 text-sm text-red-600">
+                {t("cart.removeUnavailableBeforeCheckout", {
+                  defaultValue:
+                    "Remove out-of-stock items to continue to checkout.",
+                })}
+              </p>
+            )}
           </div>
         </div>
       </div>

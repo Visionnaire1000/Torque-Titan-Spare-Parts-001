@@ -24,6 +24,8 @@ from app.models import (
     CartItems,
 )
 
+from app.websocket_utils import broadcast_admin_event
+
 from utils.tasks import (
     send_order_confirmation_email_task,
 )
@@ -312,8 +314,26 @@ def mark_order_as_paid(order_id, payment_reference=None):
 
         clear_user_cart(order.user)
 
-        customer_email = order.user.email
         order_id_value = str(order.id)
+
+        broadcast_admin_event(
+            "admin_order_updated",
+            {
+                "order_id": order_id_value,
+                "status": order.status,
+                "paid": True,
+            },
+        )
+
+        broadcast_admin_event(
+            "admin_revenue_analytics_updated",
+            {
+                "order_id": order_id_value,
+                "reason": "order_paid",
+            },
+        )
+
+        customer_email = order.user.email
         payment_method = order.payment_method
 
         def send_confirmation_email():
@@ -1194,6 +1214,15 @@ class CreatePayPalSessionView(APIView):
                     "PayPal did not return an approval URL"
                 )
 
+            broadcast_admin_event(
+                "admin_order_updated",
+                {
+                    "order_id": str(order.id),
+                    "status": order.status,
+                    "paid": order.paid,
+                },
+            )
+
         except ValueError as exc:
             if order_persisted:
                 mark_order_creation_failed(order)
@@ -1506,11 +1535,6 @@ class CancelPaypalSessionView(APIView):
                     },
                     status=status.HTTP_200_OK,
                 )
-
-            # Returning from the PayPal cancel URL does not prove
-            # that the PayPal order can no longer be captured.
-            # Keep the local order pending until its payment state
-            # is verified or it expires.
 
         except ValueError as exc:
             return Response(

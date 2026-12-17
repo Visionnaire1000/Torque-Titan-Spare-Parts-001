@@ -1,6 +1,6 @@
 from decimal import Decimal, InvalidOperation
 from datetime import timedelta
-
+import uuid
 import requests
 import logging
 
@@ -34,6 +34,13 @@ from app.views.checkout.stripeViews import refund_stripe_order
 from app.views.checkout.paystackViews import refund_paystack_order
 from app.views.checkout.paypalViews import refund_paypal_order
 
+from app.websocket_utils import (
+    broadcast_buyer_event,
+    broadcast_admin_event,
+    broadcast_review_event,
+    broadcast_admin_review_counts,
+)
+
 from utils.tasks import (
     send_order_cancellation_email_task,
     translate_text,
@@ -64,12 +71,6 @@ def normalize_language_code(language, default="en"):
 
 
 def get_requested_language(request):
-    """
-    Return a supported language from ?lang= or Accept-Language.
-
-    Explicit ?lang= takes priority. Otherwise, supported languages
-    from Accept-Language are checked using their quality values.
-    """
     requested_language = request.query_params.get("lang")
 
     if requested_language:
@@ -127,12 +128,6 @@ def get_requested_language(request):
 
 
 def detect_comment_language(text, supplied_language=None):
-    """
-    Determine the language of a user-submitted review comment.
-
-    A valid frontend-supplied language takes priority over automatic
-    detection because short comments can be difficult to identify.
-    """
     supplied = normalize_language_code(
         supplied_language,
         default=None,
@@ -172,13 +167,6 @@ def get_cached_translation_result(
     source_language="en",
     target_language="en",
 ):
-    """
-    Return (translated_text, translation_pending).
-
-    A cached translation is returned immediately. If no translation
-    exists, queue a Celery task and return the original text with
-    translation_pending=True.
-    """
     if not isinstance(text, str) or not text.strip():
         return text, False
 
@@ -241,9 +229,6 @@ def get_cached_translation(
     source_language="en",
     target_language="en",
 ):
-    """
-    Preserve the original string-only interface for existing callers.
-    """
     translated_text, _ = get_cached_translation_result(
         text,
         source_language=source_language,
@@ -382,6 +367,9 @@ def serialize_sparepart(
     current_user=None,
     target_language="en",
 ):
+    if part is None:
+        return None
+
     original_description = part.description or ""
 
     translated_description, translation_pending = (
@@ -410,6 +398,7 @@ def serialize_sparepart(
         "translation_pending": translation_pending,
         "average_rating": money_to_float(part.average_rating),
         "total_reviews": part.total_reviews,
+        "is_available": not part.is_deleted,
     }
 
     if include_reviews:
@@ -542,11 +531,11 @@ class SparePartsListView(APIView):
 
         target_language = get_requested_language(request)
 
-        # --------------------------- SINGLE ITEM ---------------------------
         if part_id:
             part = get_object_or_404(
                 SpareParts,
                 pk=part_id,
+                is_deleted=False,
             )
 
             result = serialize_sparepart(
@@ -561,7 +550,6 @@ class SparePartsListView(APIView):
                 status=status.HTTP_200_OK,
             )
 
-        # --------------------------- PAGINATION ----------------------------
         try:
             page = int(
                 request.query_params.get("page", 1)
@@ -579,9 +567,10 @@ class SparePartsListView(APIView):
         page = max(page, 1)
         per_page = max(per_page, 1)
 
-        queryset = SpareParts.objects.all()
+        queryset = SpareParts.objects.filter(
+            is_deleted=False
+        )
 
-        # --------------------------- BASIC FILTERS -------------------------
         category = normalize_sparepart_category(
             request.query_params.get("category")
         )
@@ -613,7 +602,6 @@ class SparePartsListView(APIView):
                 colour__icontains=colour
             )
 
-        # --------------------------- PRICE FILTER --------------------------
         price_filter = request.query_params.get("price")
 
         category_ranges = self.PRICE_RANGES.get(category)
@@ -645,7 +633,6 @@ class SparePartsListView(APIView):
                     buying_price__gt=medium
                 )
 
-        # --------------------------- TOP DISCOUNTS -------------------------
         top_discounts = (
             request.query_params.get(
                 "top_discounts",
@@ -721,7 +708,6 @@ class SparePartsListView(APIView):
                 status=status.HTTP_200_OK,
             )
 
-        # --------------------------- NORMAL PAGINATION ---------------------
         total = queryset.count()
 
         start = (page - 1) * per_page
@@ -810,6 +796,7 @@ class ReviewsView(APIView):
         part = get_object_or_404(
             SpareParts,
             id=part_id,
+            is_deleted=False,
         )
 
         rating = request.data.get("rating")
@@ -888,6 +875,32 @@ class ReviewsView(APIView):
                 comment_language=comment_language,
             )
 
+            review_id = str(review.id)
+            sparepart_id = str(part.id)
+
+            broadcast_review_event(
+                part.id,
+                "review_created",
+                {
+                    "type": "review_created",
+                    "event_id": str(uuid.uuid4()),
+                    "review_id": review_id,
+                    "sparepart_id": sparepart_id,
+                },
+            )
+
+            broadcast_admin_review_counts()
+
+            transaction.on_commit(
+                lambda: broadcast_admin_event(
+                    "admin_new_review",
+                    {
+                        "event_id": review_id,
+                        "review_id": review_id,
+                    },
+                )
+            )
+
         return Response(
             {
                 "message": (
@@ -897,7 +910,7 @@ class ReviewsView(APIView):
                     if rating is None and comment is not None
                     else "Review submitted successfully."
                 ),
-                "review_id": str(review.id),
+                "review_id": review_id,
             },
             status=status.HTTP_201_CREATED,
         )
@@ -1077,6 +1090,22 @@ class ReviewEditView(APIView):
                 ]
             )
 
+            review_id_value = str(review.id)
+            sparepart_id = review.sparepart_id
+
+            broadcast_review_event(
+                sparepart_id,
+                "review_updated",
+                {
+                    "type": "review_updated",
+                    "event_id": str(uuid.uuid4()),
+                    "review_id": review_id_value,
+                    "sparepart_id": str(sparepart_id),
+                },
+            )
+
+            broadcast_admin_review_counts()
+
         return Response(
             {
                 "message": (
@@ -1116,7 +1145,23 @@ class ReviewEditView(APIView):
             )
 
         with transaction.atomic():
+            review_id_value = str(review.id)
+            sparepart_id = review.sparepart_id
+
             review.delete()
+
+            broadcast_review_event(
+                sparepart_id,
+                "review_deleted",
+                {
+                    "type": "review_deleted",
+                    "event_id": str(uuid.uuid4()),
+                    "review_id": review_id_value,
+                    "sparepart_id": str(sparepart_id),
+                },
+            )
+
+            broadcast_admin_review_counts()
 
         return Response(
             {"message": "Review deleted successfully."},
@@ -1175,34 +1220,54 @@ class ReviewReactionsView(APIView):
             )
 
         with transaction.atomic():
-            reaction = ReviewReactions.objects.filter(
-                review=review,
-                user=request.user,
-            ).first()
+            reaction = (
+                ReviewReactions.objects
+                .select_for_update()
+                .filter(
+                    review=review,
+                    user=request.user,
+                )
+                .first()
+            )
+
+            if reaction and reaction.is_like == is_like:
+                reaction.delete()
+
+                review.refresh_from_db()
+
+                event_id = str(uuid.uuid4())
+
+                broadcast_review_event(
+                    review.sparepart_id,
+                    "review_reaction_updated",
+                    {
+                        "type": "review_reaction_updated",
+                        "event_id": event_id,
+                        "review_id": str(review.id),
+                        "total_likes": review.total_likes,
+                        "total_dislikes": review.total_dislikes,
+                    },
+                )
+
+                return Response(
+                    {
+                        "message": "Reaction removed.",
+                        "total_likes": review.total_likes,
+                        "total_dislikes": review.total_dislikes,
+                        "current_user_reaction": None,
+                    },
+                    status=status.HTTP_200_OK,
+                )
 
             if reaction:
-                if reaction.is_like == is_like:
-                    reaction.delete()
-
-                    review.refresh_from_db()
-
-                    return Response(
-                        {
-                            "message": "Reaction removed.",
-                            "total_likes": review.total_likes,
-                            "total_dislikes": review.total_dislikes,
-                            "current_user_reaction": None,
-                        },
-                        status=status.HTTP_200_OK,
-                    )
-
                 reaction.is_like = is_like
 
                 reaction.save(
                     update_fields=["is_like"]
                 )
+
             else:
-                reaction = ReviewReactions.objects.create(
+                ReviewReactions.objects.create(
                     review=review,
                     user=request.user,
                     is_like=is_like,
@@ -1210,13 +1275,49 @@ class ReviewReactionsView(APIView):
 
             review.refresh_from_db()
 
+            event_id = str(uuid.uuid4())
+
+            reaction_type = (
+                "like" if is_like else "dislike"
+            )
+
+            message = (
+                "Someone liked your comment."
+                if is_like
+                else "Someone disliked your comment."
+            )
+
+            broadcast_review_event(
+                review.sparepart_id,
+                "review_reaction_updated",
+                {
+                    "type": "review_reaction_updated",
+                    "event_id": event_id,
+                    "review_id": str(review.id),
+                    "total_likes": review.total_likes,
+                    "total_dislikes": review.total_dislikes,
+                },
+            )
+
+            broadcast_buyer_event(
+                review.user_id,
+                "review_reaction_notification",
+                {
+                    "type": "review_reaction_notification",
+                    "notification_id": event_id,
+                    "review_id": str(review.id),
+                    "reaction": reaction_type,
+                    "message": message,
+                },
+            )
+
         return Response(
             {
                 "message": "Reaction updated.",
                 "total_likes": review.total_likes,
                 "total_dislikes": review.total_dislikes,
                 "current_user_reaction": (
-                    "like" if reaction.is_like else "dislike"
+                    "like" if is_like else "dislike"
                 ),
             },
             status=status.HTTP_200_OK,
@@ -1251,6 +1352,8 @@ class MyReviewsView(APIView):
         response_data = []
 
         for review in reviews:
+            part = review.sparepart
+
             source_language = normalize_language_code(
                 getattr(review, "comment_language", "en"),
             )
@@ -1260,17 +1363,19 @@ class MyReviewsView(APIView):
             response_data.append(
                 {
                     "id": str(review.id),
-                    "sparepart_id": str(review.sparepart.id),
+                    "sparepart_id": str(part.id),
                     "sparepart": {
-                        "id": str(review.sparepart.id),
-                        "brand": review.sparepart.brand,
-                        "category": review.sparepart.category,
-                        "vehicle_type": review.sparepart.vehicle_type,
-                        "image_url": review.sparepart.image,
-                        "buying_price": review.sparepart.buying_price,
+                        "id": str(part.id),
+                        "brand": part.brand,
+                        "category": part.category,
+                        "vehicle_type": part.vehicle_type,
+                        "image_url": part.image,
+                        "buying_price": part.buying_price,
                         "discount_percentage": (
-                            review.sparepart.discount_percentage
+                            part.discount_percentage
                         ),
+                        "is_available": not part.is_deleted,
+                        "is_deleted": part.is_deleted,
                     },
                     "user_display_name": get_user_display_name(
                         review.user
@@ -1624,16 +1729,6 @@ class CartItemsView(APIView):
             .order_by("-created_at")
         )
 
-        if not cart_items.exists():
-            return Response(
-                {
-                    "items": [],
-                    "total_quantity": 0,
-                    "total_price": 0.0,
-                },
-                status=status.HTTP_200_OK,
-            )
-
         items = [
             self.serialize_cart_item(
                 cart_item,
@@ -1642,16 +1737,23 @@ class CartItemsView(APIView):
             for cart_item in cart_items
         ]
 
+        available_items = [
+            item
+            for item in items
+            if item["sparepart"]["is_available"]
+        ]
+
         total_price = sum(
             (
                 money_to_decimal(item["subtotal"])
-                for item in items
+                for item in available_items
             ),
             Decimal("0.00"),
         ).quantize(Decimal("0.01"))
 
         total_quantity = sum(
-            item["quantity"] for item in items
+            item["quantity"]
+            for item in available_items
         )
 
         return Response(
@@ -1698,6 +1800,7 @@ class CartItemsView(APIView):
         sparepart = get_object_or_404(
             SpareParts,
             id=sparepart_id,
+            is_deleted=False,
         )
 
         with transaction.atomic():
@@ -1735,10 +1838,22 @@ class CartItemsView(APIView):
 
     def patch(self, request, cart_item_id):
         cart_item = get_object_or_404(
-            CartItems,
+            CartItems.objects.select_related("sparepart"),
             id=cart_item_id,
             user=request.user,
         )
+
+        if cart_item.sparepart.is_deleted:
+            return Response(
+                {
+                    "error": (
+                        "This item is no longer available. "
+                        "Remove it from your cart."
+                    ),
+                    "is_available": False,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
         quantity = request.data.get("quantity")
 
@@ -2072,8 +2187,41 @@ class BuyerOrdersView(APIView):
                 update_fields=["status"]
             )
 
-            customer_email = request.user.email
+            order_user_id = order.user_id
             order_id_value = str(order.id)
+
+            transaction.on_commit(
+                lambda: broadcast_buyer_event(
+                    order_user_id,
+                    "order_status_updated",
+                    {
+                        "order_id": order_id_value,
+                        "status": "cancelled",
+                    },
+                )
+            )
+
+            transaction.on_commit(
+                lambda: broadcast_admin_event(
+                    "admin_order_updated",
+                    {
+                        "order_id": order_id_value,
+                        "status": "cancelled",
+                    },
+                )
+            )
+
+            transaction.on_commit(
+                lambda: broadcast_admin_event(
+                    "admin_revenue_analytics_updated",
+                    {
+                        "order_id": order_id_value,
+                        "reason": "order_cancelled",
+                    },
+                )
+            )
+
+            customer_email = request.user.email
 
             total_price = money_to_float(
                 money_to_decimal(order.total_price)

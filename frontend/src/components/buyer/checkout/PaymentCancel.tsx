@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
@@ -18,7 +19,7 @@ const PaymentCancel = () => {
   }, [t]);
 
   return (
-    <div className="min-h-[70vh] flex items-center justify-center p-5">
+    <div className="min-h-[70vh] flex items-center justify-center p-5 mt-20">
       <div
         className="
           w-full
@@ -34,9 +35,25 @@ const PaymentCancel = () => {
           {t("paymentCancel.title")}
         </h1>
 
-        <p className="text-gray-500 leading-relaxed">
+        <p className="text-gray-500 leading-relaxe mb-10">
           {t("paymentCancel.description")}
         </p>
+        <Link
+          to="/"
+          className="
+            inline-block
+            rounded-md
+            bg-blue-600
+            px-6
+            py-3
+            font-bold
+            text-white
+            transition-colors
+            hover:bg-blue-700
+        "
+        >
+          {t("paymentSuccess.continueShopping")}
+        </Link>
       </div>
     </div>
   );

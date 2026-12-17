@@ -60,6 +60,8 @@ type AuthContextType = {
     init?: RequestInit
   ) => Promise<Response>;
 
+  getAccessToken: () => Promise<string | null>;
+
   sendRegistrationOtp: (
     email: string,
     password: string
@@ -165,7 +167,6 @@ export const AuthProvider = ({
     }
 
     const codeTranslations: Record<string, string> = {
-      // Authentication success messages
       "auth.login_successful": "auth.success.login",
       "auth.google_login_successful": "auth.success.googleLogin",
       "auth.otp_sent": "auth.success.otpSent",
@@ -175,11 +176,9 @@ export const AuthProvider = ({
       "auth.account_deleted_successfully": "auth.success.accountDeleted",
       "auth.logout_successful": "auth.success.logout",
 
-      // Registration and verification
       "auth.registration_successful": "auth.registration_successful",
       "auth.account_verified": "auth.account_verified",
 
-      // Authentication errors
       "auth.login_failed": "auth.errors.loginFailed",
       "auth.google_login_failed": "auth.errors.googleLoginFailed",
       "auth.otp_send_failed": "auth.errors.sendOtpFailed",
@@ -194,7 +193,6 @@ export const AuthProvider = ({
       "auth.password_fields_required": "auth.errors.passwordFieldsRequired",
       "auth.account_already_verified": "auth.errors.accountAlreadyVerified",
 
-      // Credentials and account errors
       "auth.invalid_credentials": "auth.invalid_email_or_password",
       "auth.invalid_email_or_password": "auth.invalid_email_or_password",
       "auth.email_not_verified": "auth.email_not_verified",
@@ -203,7 +201,6 @@ export const AuthProvider = ({
       "auth.account_inactive": "auth.errors.accountInactive",
       "auth.account_not_found": "auth.errors.accountNotFound",
 
-      // OTP errors
       "auth.invalid_otp_type": "auth.errors.invalidOtpType",
       "auth.email_and_otp_required": "auth.errors.emailAndOtpRequired",
       "auth.otp_expired": "auth.errors.otpExpired",
@@ -214,7 +211,6 @@ export const AuthProvider = ({
       "auth.otp_resend_limit_reached": "auth.maximum_otp_resends",
       "auth.maximum_otp_resends": "auth.maximum_otp_resends",
 
-      // Google authentication errors
       "auth.google_credential_required": "auth.errors.googleCredentialRequired",
       "auth.invalid_google_credential": "auth.errors.invalidGoogleCredential",
       "auth.google_account_incomplete": "auth.errors.googleAccountIncomplete",
@@ -222,15 +218,12 @@ export const AuthProvider = ({
       "auth.google_account_linked_elsewhere": "auth.errors.googleAccountLinkedElsewhere",
       "auth.google_password_reset_unavailable": "auth.errors.googlePasswordResetUnavailable",
 
-      // Admin initial password errors
       "auth.initial_password_expired": "auth.errors.initialPasswordExpired",
       "auth.initial_password_required": "auth.errors.initialPasswordRequired",
 
-      // Token errors
       "auth.refresh_token_not_found": "auth.errors.refreshTokenNotFound",
       "auth.invalid_refresh_token": "auth.errors.invalidRefreshToken",
 
-      // Profile errors
       "auth.buyer_profile_only": "auth.errors.buyerProfileOnly",
       "auth.invalid_profile_fields": "auth.errors.invalidProfileFields",
       "auth.profile_fields_required": "auth.errors.profileFieldsRequired",
@@ -240,14 +233,12 @@ export const AuthProvider = ({
       "auth.profile_readonly_fields": "auth.errors.profileReadonlyFields",
       "auth.phone_number_required": "auth.errors.phoneNumberRequired",
 
-      // Password errors
       "auth.new_password_required": "auth.errors.newPasswordRequired",
       "auth.password_must_be_different": "auth.errors.passwordMustBeDifferent",
       "auth.password_policy_invalid": "auth.errors.passwordPolicyInvalid",
       "auth.email_otp_and_password_required": "auth.errors.emailOtpAndPasswordRequired",
       "auth.current_password_incorrect": "auth.errors.currentPasswordIncorrect",
 
-      // Profile messages
       "profile.updated_successfully": "profile.updated_successfully",
       "profile.update_failed": "auth.errors.profileUpdateFailed",
     };
@@ -263,7 +254,6 @@ export const AuthProvider = ({
 
   // ------------------------------ Authentication State -------------------------------------------
   const [user, setUser] = useState<User | null>(null);
-
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   // ------------------------------ Authentication Loading States -------------------------------------------
@@ -282,7 +272,6 @@ export const AuthProvider = ({
 
   // ------------------------------ OTP Verification State -------------------------------------------
   const [otpSent, setOtpSent] = useState<boolean>(false);
-
   const [otpCountdown, setOtpCountdown] = useState<number>(0);
 
   const [
@@ -434,6 +423,27 @@ export const AuthProvider = ({
     }, []);
 
   refreshAccessTokenRef.current = refreshAccessToken;
+
+  // ------------------------------ Get Access Token For WebSockets -------------------------------------------
+  const getAccessToken = useCallback(
+    async (): Promise<string | null> => {
+      const token = accessTokenRef.current;
+
+      if (token) {
+        try {
+          const decoded = jwtDecode<JwtPayload>(token);
+
+          if (decoded.exp * 1000 > Date.now() + 30_000) {
+            return token;
+          }
+        } catch {
+        }
+      }
+
+      return refreshAccessToken();
+    },
+    [refreshAccessToken]
+  );
 
   // ------------------------------ Protected Fetch -------------------------------------------
   const authFetch = useCallback(
@@ -1593,10 +1603,7 @@ export const AuthProvider = ({
       }));
 
       if (otpTimersRef.current.delete_account) {
-        clearInterval(
-          otpTimersRef.current.delete_account
-        );
-
+        clearInterval(otpTimersRef.current.delete_account);
         delete otpTimersRef.current.delete_account;
       }
 
@@ -1665,6 +1672,7 @@ export const AuthProvider = ({
         GoogleOauth,
         logout,
         authFetch,
+        getAccessToken,
         updateProfile,
         sendRegistrationOtp,
         verifyRegistrationOtp,

@@ -112,7 +112,11 @@
     "clearCartTitle": "Vuoi svuotare il carrello?",
     "clearCartDescription": "Vuoi rimuovere tutti i {{count}} articoli dal carrello?",
     "closeClearDialog": "Chiudi la finestra per svuotare il carrello",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "itemUnavailableTitle": "Articolo non disponibile",
+    "unavailableItemsNotice": "Alcuni articoli nel tuo carrello non sono più disponibili.",
+    "outOfStock": "Esaurito",
+    "removeUnavailableBeforeCheckout": "Rimuovi gli articoli non disponibili prima di procedere al pagamento."
   },
   "itemDetails": {
     "loadError": "Impossibile caricare i ricambi. Controlla la connessione e riprova.",
@@ -523,6 +527,8 @@
     "orderNumber": "Ordine n. {{id}}",
     "sparePartFallback": "Ricambio",
     "sparePartFor": "per",
+    "itemOutOfStock": "Questo articolo è esaurito e non è più disponibile.",
+    "outOfStock": "Esaurito",
     "categories": {
       "tyre": "Pneumatico",
       "rim": "Cerchio",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "Nessun ordine {{status}} corrisponde a \"{{search}}\". Prova un altro ID ordine.",
     "sparePart": "Ricambio",
     "sparePartUnavailable": "Ricambio non disponibile",
+    "outOfStock": "Esaurito",
     "forVehicle": "per {{vehicle}}",
     "quantity": "Quantità",
     "unitPrice": "Prezzo unitario",

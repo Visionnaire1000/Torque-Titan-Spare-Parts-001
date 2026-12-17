@@ -1,12 +1,11 @@
-import { useEffect, useState, useRef, type ReactElement } from "react";
+import { useCallback, useEffect, useState, useRef, type ReactElement } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import config from "../../../config";
 import { useTranslation } from "react-i18next";
-import { ChevronUp, ChevronDown, RefreshCw, PackageOpen, Search, X } from "lucide-react";
+import { ChevronUp, ChevronDown, RefreshCw, PackageOpen, Search, X, ArrowLeft } from "lucide-react";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-
 
 type OrderStatus = "pending" | "shipped" | "delivered" | "cancelled";
 
@@ -16,6 +15,7 @@ interface SparePart {
   category: string;
   vehicle_type: string;
   image: string;
+  is_available?: boolean;
 }
 
 interface OrderItem {
@@ -67,12 +67,7 @@ interface OrdersResponse {
   orders?: Order[];
 }
 
-interface SeenOrderIds {
-  pending: string[];
-  shipped: string[];
-  delivered: string[];
-  cancelled: string[];
-}
+type SeenOrderIds = Record<string, string[]>;
 
 interface ErrorStateProps {
   onRetry: () => void | Promise<void>;
@@ -99,6 +94,39 @@ const tabs: OrderStatus[] = [
   "delivered",
   "cancelled",
 ];
+
+const hasOrdersChanged = (
+  oldOrders: Order[],
+  newOrders: Order[]
+): boolean => {
+  if (oldOrders.length !== newOrders.length) {
+    return true;
+  }
+
+  for (let i = 0; i < newOrders.length; i++) {
+    if (
+      oldOrders[i].id !== newOrders[i].id ||
+      oldOrders[i].status !== newOrders[i].status ||
+      oldOrders[i].total_quantity !== newOrders[i].total_quantity ||
+      oldOrders[i].total_price !== newOrders[i].total_price ||
+      oldOrders[i].payment_method !== newOrders[i].payment_method ||
+      oldOrders[i].items?.length !== newOrders[i].items?.length ||
+      oldOrders[i].items?.some((item, index) => {
+        const oldItem = oldOrders[i].items?.[index];
+
+        return (
+          !oldItem ||
+          oldItem.id !== item.id ||
+          oldItem.sparepart?.is_available !== item.sparepart?.is_available
+        );
+      })
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const SkeletonOrderCard = (): ReactElement => (
   <div
@@ -212,8 +240,45 @@ const translateProductCategory = (
   return key ? t(key, { defaultValue: value }) : value;
 };
 
+const markNavbarOrdersAsSeen = (
+  status: "pending" | "cancelled",
+  orderIds: string[]
+): void => {
+  try {
+    const seenRaw: Partial<SeenOrderIds> = JSON.parse(
+      localStorage.getItem("admin_seen_order_ids") || "{}"
+    );
+
+    const updatedSeen: SeenOrderIds = {
+      ...seenRaw,
+      pending: seenRaw.pending || [],
+      shipped: seenRaw.shipped || [],
+      delivered: seenRaw.delivered || [],
+      cancelled: seenRaw.cancelled || [],
+    };
+
+    updatedSeen[status] = Array.from(
+      new Set([
+        ...updatedSeen[status],
+        ...orderIds,
+      ])
+    );
+
+    localStorage.setItem(
+      "admin_seen_order_ids",
+      JSON.stringify(updatedSeen)
+    );
+
+    window.dispatchEvent(
+      new Event("admin_orders_updated")
+    );
+  } catch (error) {
+    console.error("Unable to mark navbar orders as seen:", error);
+  }
+};
+
 const AdminOrders = (): ReactElement => {
-  const { authFetch } = useAuth();
+  const { authFetch, getAccessToken } = useAuth();
   const { t, i18n } = useTranslation();
 
   const location = useLocation();
@@ -235,26 +300,12 @@ const AdminOrders = (): ReactElement => {
     newStatus: OrderStatus;
   } | null>(null);
 
-  const [seenOrderIds, setSeenOrderIds] = useState<SeenOrderIds>(() => {
+  const [tabSeenOrderIds, setTabSeenOrderIds] = useState<SeenOrderIds>(() => {
     try {
-      const raw = localStorage.getItem("admin_seen_order_ids");
-      const stored = raw
-        ? (JSON.parse(raw) as Partial<SeenOrderIds>)
-        : {};
-
-      return {
-        pending: stored.pending ?? [],
-        shipped: stored.shipped ?? [],
-        delivered: stored.delivered ?? [],
-        cancelled: stored.cancelled ?? [],
-      };
+      const raw = localStorage.getItem("admin_order_tab_seen_ids");
+      return raw ? (JSON.parse(raw) as SeenOrderIds) : {};
     } catch {
-      return {
-        pending: [],
-        shipped: [],
-        delivered: [],
-        cancelled: [],
-      };
+      return {};
     }
   });
 
@@ -266,16 +317,10 @@ const AdminOrders = (): ReactElement => {
 
   useEffect(() => {
     localStorage.setItem(
-      "admin_seen_order_ids",
-      JSON.stringify(seenOrderIds)
+      "admin_order_tab_seen_ids",
+      JSON.stringify(tabSeenOrderIds)
     );
-
-    window.dispatchEvent(
-      new CustomEvent("admin_orders_updated", {
-        detail: { type: "seen_update" },
-      })
-    );
-  }, [seenOrderIds]);
+  }, [tabSeenOrderIds]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -283,6 +328,8 @@ const AdminOrders = (): ReactElement => {
 
     if (tab && tabs.includes(tab as OrderStatus)) {
       setActiveTab(tab as OrderStatus);
+    } else {
+      setActiveTab("pending");
     }
   }, [location.search]);
 
@@ -322,28 +369,213 @@ const AdminOrders = (): ReactElement => {
     }
   };
 
-  const hasOrdersChanged = (
-    oldOrders: Order[],
-    newOrders: Order[]
-  ): boolean => {
-    if (oldOrders.length !== newOrders.length) {
-      return true;
-    }
-
-    for (let i = 0; i < newOrders.length; i++) {
-      if (
-        oldOrders[i].id !== newOrders[i].id ||
-        oldOrders[i].status !== newOrders[i].status ||
-        oldOrders[i].total_quantity !== newOrders[i].total_quantity ||
-        oldOrders[i].total_price !== newOrders[i].total_price ||
-        oldOrders[i].payment_method !== newOrders[i].payment_method
-      ) {
-        return true;
+  const fetchOrders = useCallback(
+    async (silent: boolean = false): Promise<void> => {
+      if (!silent) {
+        setLoading(true);
       }
+
+      setError("");
+
+      try {
+        const res = await authFetch(
+          `${config.API_BASE_URL}/admin/orders/`
+        );
+
+        if (!res.ok) {
+          let message = t("adminOrders.fetchFailed");
+
+          try {
+            const data = (await res.json()) as ErrorResponse;
+            message = data.message || data.error || message;
+          } catch {
+            // Ignore invalid error response.
+          }
+
+          throw new Error(message);
+        }
+
+        const data = (await res.json()) as OrdersResponse;
+
+        const newOrders: Order[] = Array.isArray(data.orders)
+          ? data.orders.filter(
+              (order): order is Order =>
+                !!order &&
+                typeof order === "object" &&
+                typeof order.id === "string"
+            )
+          : [];
+
+        if (hasOrdersChanged(prevOrdersRef.current, newOrders)) {
+          prevOrdersRef.current = newOrders;
+          setOrders(newOrders);
+
+          localStorage.setItem(
+            "admin_orders_cache",
+            JSON.stringify(newOrders)
+          );
+
+          window.dispatchEvent(
+            new CustomEvent("admin_orders_updated", {
+              detail: { type: "data_update" },
+            })
+          );
+        }
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : t("adminOrders.fetchFailed");
+
+        setError(message);
+
+        if (!silent) {
+          toast.error(message);
+        }
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [authFetch, t]
+  );
+
+  const updateOrderStatus = (
+    orderId: string,
+    newStatus: OrderStatus
+  ): void => {
+    setConfirmation({ orderId, newStatus });
+  };
+
+  const confirmUpdateOrderStatus = async (): Promise<void> => {
+    if (!confirmation) {
+      return;
     }
 
-    return false;
+    const { orderId, newStatus } = confirmation;
+    setConfirmation(null);
+
+    try {
+      const res = await authFetch(
+        `${config.API_BASE_URL}/admin/orders/${orderId}/`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: newStatus }),
+        }
+      );
+
+      const data = (await res.json()) as ErrorResponse;
+
+      if (!res.ok) {
+        throw new Error(
+          data.message || data.error || t("adminOrders.updateFailed")
+        );
+      }
+
+      toast.success(
+        t("adminOrders.statusUpdated", {
+          orderId,
+          status: translateOrderStatus(newStatus, t),
+        })
+      );
+
+      await fetchOrders(true);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : t("adminOrders.updateFailed");
+
+      toast.error(message);
+    }
   };
+
+  // Initial fetch and admin WebSocket connection.
+  useEffect(() => {
+    void fetchOrders();
+
+    let socket: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let reconnectDelay = 1000;
+    let manuallyClosed = false;
+
+    const connect = async (): Promise<void> => {
+      const token = await getAccessToken();
+
+      if (!token || manuallyClosed) {
+        return;
+      }
+
+      const wsBaseUrl = config.API_BASE_URL
+        .replace(/^http/, "ws")
+        .replace(/\/+$/, "");
+
+      const currentSocket = new WebSocket(
+        `${wsBaseUrl}/ws/admin/?token=${encodeURIComponent(token)}`
+      );
+
+      socket = currentSocket;
+
+      currentSocket.onopen = () => {
+        reconnectDelay = 1000;
+      };
+
+      currentSocket.onmessage = (event: MessageEvent) => {
+        try {
+          const message = JSON.parse(event.data);
+
+          if (message.type === "admin_order_updated") {
+            void fetchOrders(true);
+          }
+        } catch (err) {
+          console.error("Invalid admin WebSocket message:", err);
+        }
+      };
+
+      currentSocket.onclose = (event) => {
+        if (
+          manuallyClosed ||
+          event.code === 4401 ||
+          event.code === 4403
+        ) {
+          return;
+        }
+
+        reconnectTimer = window.setTimeout(() => {
+          reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+          void connect();
+        }, reconnectDelay);
+      };
+
+      currentSocket.onerror = () => {
+        currentSocket.close();
+      };
+    };
+
+    void connect();
+
+    const handleOrderStatusReceived = (): void => {
+      void fetchOrders(true);
+    };
+
+    window.addEventListener(
+      "admin_order_status_received",
+      handleOrderStatusReceived
+    );
+
+    return () => {
+      manuallyClosed = true;
+
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+
+      window.removeEventListener(
+        "admin_order_status_received",
+        handleOrderStatusReceived
+      );
+
+      socket?.close();
+    };
+  }, [fetchOrders, getAccessToken]);
 
   const groupedOrders = orders.reduce<
     Partial<Record<OrderStatus, Order[]>>
@@ -399,133 +631,21 @@ const AdminOrders = (): ReactElement => {
     order.id.toLowerCase().startsWith(orderSearch.trim().toLowerCase())
   );
 
-  const fetchOrders = async (silent: boolean = false): Promise<void> => {
-    if (!silent) {
-      setLoading(true);
+  const getBadgeCount = (tab: OrderStatus): number => {
+    if (
+      tab === activeTab &&
+      (tab === "pending" || tab === "cancelled")
+    ) {
+      return 0;
     }
 
-    setError("");
+    const ordersInTab = groupedOrders[tab] ?? [];
+    const seenIds = new Set(tabSeenOrderIds[tab] ?? []);
 
-    try {
-      const res = await authFetch(
-        `${config.API_BASE_URL}/admin/orders/`
-      );
-
-      if (!res.ok) {
-        let message = t("adminOrders.fetchFailed");
-
-        try {
-          const data = (await res.json()) as ErrorResponse;
-          message = data.message || data.error || message;
-        } catch {
-          // Ignore invalid error response.
-        }
-
-        throw new Error(message);
-      }
-
-      const data = (await res.json()) as OrdersResponse;
-
-      const newOrders: Order[] = Array.isArray(data.orders)
-        ? data.orders.filter(
-            (order): order is Order =>
-              !!order &&
-              typeof order === "object" &&
-              typeof order.id === "string"
-          )
-        : [];
-
-      if (hasOrdersChanged(prevOrdersRef.current, newOrders)) {
-        setOrders(newOrders);
-        prevOrdersRef.current = newOrders;
-
-        localStorage.setItem(
-          "admin_orders_cache",
-          JSON.stringify(newOrders)
-        );
-
-        window.dispatchEvent(
-          new CustomEvent("admin_orders_updated", {
-            detail: { type: "data_update" },
-          })
-        );
-      }
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : t("adminOrders.fetchFailed");
-
-      setError(message);
-
-      if (!silent) {
-        toast.error(message);
-      }
-    } finally {
-      if (!silent) {
-        setLoading(false);
-      }
-    }
+    return ordersInTab.filter(
+      (order) => !seenIds.has(order.id)
+    ).length;
   };
-
-  const updateOrderStatus = (
-    orderId: string,
-    newStatus: OrderStatus
-  ): void => {
-    setConfirmation({ orderId, newStatus });
-  };
-
-  const confirmUpdateOrderStatus = async (): Promise<void> => {
-    if (!confirmation) {
-      return;
-    }
-
-    const { orderId, newStatus } = confirmation;
-    setConfirmation(null);
-
-    try {
-      const res = await authFetch(
-        `${config.API_BASE_URL}/admin/orders/${orderId}/`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: newStatus }),
-        }
-      );
-
-      const data = (await res.json()) as ErrorResponse;
-
-      if (!res.ok) {
-        throw new Error(
-          data.message || data.error || t("adminOrders.updateFailed")
-        );
-      }
-
-      toast.success(
-        t("adminOrders.statusUpdated", {
-          orderId,
-          status: translateOrderStatus(newStatus, t),
-        })
-      );
-
-      await fetchOrders(true);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : t("adminOrders.updateFailed");
-
-      toast.error(message);
-    }
-  };
-
-  useEffect(() => {
-    void fetchOrders();
-
-    const interval = window.setInterval(() => {
-      void fetchOrders(true);
-    }, 30000);
-
-    return () => {
-      window.clearInterval(interval);
-    };
-  }, []);
 
   useEffect(() => {
     if (loading || restorationAppliedRef.current) {
@@ -603,15 +723,79 @@ const AdminOrders = (): ReactElement => {
     };
   }, [loading, expandedOrderId, visibleOrders.length]);
 
+  useEffect(() => {
+    if (
+      loading ||
+      (activeTab !== "pending" && activeTab !== "cancelled")
+    ) {
+      return;
+    }
+
+    const orderIds = (groupedOrders[activeTab] ?? []).map(
+      (order) => order.id
+    );
+
+    if (!orderIds.length) {
+      return;
+    }
+
+    setTabSeenOrderIds((previousSeen) => {
+      const existingIds = previousSeen[activeTab] ?? [];
+
+      const updatedIds = Array.from(
+        new Set([...existingIds, ...orderIds])
+      );
+
+      if (updatedIds.length === existingIds.length) {
+        return previousSeen;
+      }
+
+      const updatedSeen = {
+        ...previousSeen,
+        [activeTab]: updatedIds,
+      };
+
+      localStorage.setItem(
+        "admin_order_tab_seen_ids",
+        JSON.stringify(updatedSeen)
+      );
+
+      return updatedSeen;
+    });
+
+    markNavbarOrdersAsSeen(activeTab, orderIds);
+  }, [loading, activeTab, orders]);
+
   const handleTabClick = (tab: OrderStatus): void => {
     setActiveTab(tab);
 
     const ordersInTab = groupedOrders[tab] ?? [];
+    const orderIds = ordersInTab.map((order) => order.id);
 
-    setSeenOrderIds((prev) => ({
-      ...prev,
-      [tab]: ordersInTab.map((order) => order.id),
-    }));
+    setTabSeenOrderIds((previousSeen) => {
+      const updatedIds = Array.from(
+        new Set([
+          ...(previousSeen[tab] ?? []),
+          ...orderIds,
+        ])
+      );
+
+      const updatedSeen = {
+        ...previousSeen,
+        [tab]: updatedIds,
+      };
+
+      localStorage.setItem(
+        "admin_order_tab_seen_ids",
+        JSON.stringify(updatedSeen)
+      );
+
+      return updatedSeen;
+    });
+
+    if (tab === "pending" || tab === "cancelled") {
+      markNavbarOrdersAsSeen(tab, orderIds);
+    }
 
     const params = new URLSearchParams(location.search);
     params.set("tab", tab);
@@ -687,6 +871,13 @@ const AdminOrders = (): ReactElement => {
         max-[640px]:px-3
       "
     >
+      <Link
+        to="/"
+        className="mb-10 mt-[-20px] inline-flex items-center justify-start rounded-md p-2 text-[rgb(0,64,128)] transition-colors hover:bg-[#eaf2f8]"
+      >
+        <ArrowLeft size={30} />
+      </Link>
+
       {confirmation && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 px-4"
@@ -790,13 +981,7 @@ const AdminOrders = (): ReactElement => {
 
       <div className="mb-5 flex border-b-2 border-[#ccc]">
         {tabs.map((tab) => {
-          const ordersInTab = groupedOrders[tab] ?? [];
-          const seenIds = new Set(seenOrderIds[tab] ?? []);
-
-          const count = ordersInTab.filter(
-            (order) => !seenIds.has(order.id)
-          ).length;
-
+          const count = getBadgeCount(tab);
           const isActive = activeTab === tab;
 
           return (
@@ -984,91 +1169,155 @@ const AdminOrders = (): ReactElement => {
                 Array.isArray(order.items) &&
                 order.items.length > 0 && (
                   <div className="mt-[15px] border-t border-[#eee] pt-[10px]">
-                    {order.items.map((item) => (
-                      <div
-                        key={item.id}
-                        className="
-                          mb-[10px] flex gap-3 border-b
-                          border-dashed border-[#ddd] py-[5px]
-                          max-[500px]:items-start
-                        "
-                      >
-                        {item.sparepart ? (
-                          <Link
-                            to={`/items/${item.sparepart.id}`}
-                            state={{
-                              from: `${location.pathname}${location.search}`,
-                              restoreScrollY: window.scrollY,
-                              expandedOrderId: order.id,
-                              orderSearch,
-                            }}
-                            onClick={() => {
-                              const restoreState: SavedAdminOrdersPosition = {
-                                from: `${location.pathname}${location.search}`,
-                                restoreScrollY: window.scrollY,
-                                expandedOrderId: order.id,
-                                orderSearch,
-                              };
+                    {order.items.map((item) => {
+                      const isOutOfStock =
+                        item.sparepart?.is_available === false;
 
-                              sessionStorage.setItem(
-                                `titan_item_restore_${item.sparepart!.id}`,
-                                JSON.stringify(restoreState)
-                              );
-                            }}
-                            className="shrink-0"
-                          >
-                            <img
-                              src={item.sparepart.image}
-                              alt={item.sparepart.brand || t("adminOrders.sparePart")}
-                              className="
-                                h-20 w-20 rounded object-cover
-                                max-[500px]:h-[70px] max-[500px]:w-[70px]
-                              "
-                            />
-                          </Link>
-                        ) : (
-                          <div className="h-20 w-20 shrink-0 rounded bg-[#e5e7eb] max-[500px]:h-[70px] max-[500px]:w-[70px]" />
-                        )}
+                      const unavailableTextClass = isOutOfStock
+                        ? "text-gray-500"
+                        : "";
 
-                        <div className="min-w-0 flex-1 text-sm">
+                      return (
+                        <div
+                          key={item.id}
+                          className="
+                            mb-[10px] flex gap-3 border-b
+                            border-dashed border-[#ddd] py-[5px]
+                            max-[500px]:items-start
+                          "
+                        >
                           {item.sparepart ? (
-                            <strong className="block break-words">
-                              {item.sparepart.brand}{" "}
-                              {translateProductCategory(
-                                item.sparepart.category,
-                                t
-                              )}{" "}
-                              {item.sparepart.vehicle_type
-                                ? t("adminOrders.forVehicle", {
-                                    vehicle: translateProductCategory(
-                                      item.sparepart.vehicle_type,
-                                      t
-                                    ),
-                                  })
-                                : ""}
-                            </strong>
+                            isOutOfStock ? (
+                              <div
+                                className="relative h-20 w-20 shrink-0 overflow-hidden rounded max-[500px]:h-[70px] max-[500px]:w-[70px]"
+                                title={t("adminOrders.outOfStock", {
+                                  defaultValue: "Out of stock",
+                                })}
+                              >
+                                <img
+                                  src={item.sparepart.image}
+                                  alt={
+                                    item.sparepart.brand ||
+                                    t("adminOrders.sparePart")
+                                  }
+                                  className="h-full w-full object-cover opacity-50 grayscale"
+                                />
+
+                                <span className="absolute inset-0 flex items-center justify-center bg-black/50 px-1 text-center text-[10px] font-bold text-white">
+                                  {t("adminOrders.outOfStock", {
+                                    defaultValue: "Out of stock",
+                                  })}
+                                </span>
+                              </div>
+                            ) : (
+                              <Link
+                                to={`/items/${item.sparepart.id}`}
+                                state={{
+                                  from: `${location.pathname}${location.search}`,
+                                  restoreScrollY: window.scrollY,
+                                  expandedOrderId: order.id,
+                                  orderSearch,
+                                }}
+                                onClick={() => {
+                                  const restoreState: SavedAdminOrdersPosition = {
+                                    from: `${location.pathname}${location.search}`,
+                                    restoreScrollY: window.scrollY,
+                                    expandedOrderId: order.id,
+                                    orderSearch,
+                                  };
+
+                                  sessionStorage.setItem(
+                                    `titan_item_restore_${item.sparepart!.id}`,
+                                    JSON.stringify(restoreState)
+                                  );
+                                }}
+                                className="shrink-0"
+                              >
+                                <img
+                                  src={item.sparepart.image}
+                                  alt={
+                                    item.sparepart.brand ||
+                                    t("adminOrders.sparePart")
+                                  }
+                                  className="
+                                    h-20 w-20 rounded object-cover
+                                    max-[500px]:h-[70px] max-[500px]:w-[70px]
+                                  "
+                                />
+                              </Link>
+                            )
                           ) : (
-                            <strong className="block break-words">
-                              {t("adminOrders.sparePartUnavailable")}
-                            </strong>
+                            <div className="h-20 w-20 shrink-0 rounded bg-[#e5e7eb] max-[500px]:h-[70px] max-[500px]:w-[70px]" />
                           )}
 
-                          <p>
-                            {t("adminOrders.quantity")}: {item.quantity}
-                          </p>
+                          <div className="min-w-0 flex-1 text-sm">
+                            {item.sparepart ? (
+                              <>
+                                <strong
+                                  className={`block break-words ${
+                                    isOutOfStock
+                                      ? "text-gray-500"
+                                      : "text-[#004080]"
+                                  }`}
+                                >
+                                  {item.sparepart.brand}{" "}
+                                  {translateProductCategory(
+                                    item.sparepart.category,
+                                    t
+                                  )}{" "}
+                                  {item.sparepart.vehicle_type
+                                    ? t("adminOrders.forVehicle", {
+                                        vehicle: translateProductCategory(
+                                          item.sparepart.vehicle_type,
+                                          t
+                                        ),
+                                      })
+                                    : ""}
+                                </strong>
 
-                          <p>
-                            {t("adminOrders.unitPrice")}: KES{" "}
-                            {item.unit_price?.toLocaleString(activeLanguage)}
-                          </p>
+                                {isOutOfStock && (
+                                  <span className="mt-1 inline-block rounded bg-gray-200 px-2 py-1 text-xs font-semibold text-gray-600">
+                                    {t("adminOrders.outOfStock", {
+                                      defaultValue: "Out of stock",
+                                    })}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <strong className="block break-words text-gray-500">
+                                {t("adminOrders.sparePartUnavailable")}
+                              </strong>
+                            )}
 
-                          <p>
-                            {t("adminOrders.subtotal")}: KES{" "}
-                            {item.subtotal?.toLocaleString(activeLanguage)}
-                          </p>
+                            <p className={unavailableTextClass}>
+                              {t("adminOrders.quantity")}: {item.quantity}
+                            </p>
+
+                            <p
+                              className={
+                                isOutOfStock
+                                  ? "font-semibold text-gray-500"
+                                  : "font-semibold text-red-600"
+                              }
+                            >
+                              {t("adminOrders.unitPrice")}: KES{" "}
+                              {item.unit_price?.toLocaleString(activeLanguage)}
+                            </p>
+
+                            <p
+                              className={
+                                isOutOfStock
+                                  ? "font-semibold text-gray-500"
+                                  : "font-semibold text-red-600"
+                              }
+                            >
+                              {t("adminOrders.subtotal")}: KES{" "}
+                              {item.subtotal?.toLocaleString(activeLanguage)}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
             </div>

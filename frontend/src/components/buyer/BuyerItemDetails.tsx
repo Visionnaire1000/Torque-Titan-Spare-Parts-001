@@ -90,6 +90,13 @@ interface ReviewTranslationResponse {
   detail?: string;
 }
 
+interface ReviewWebSocketMessage {
+  type?: string;
+  review_id?: string;
+  event_id?: string;
+  sparepart_id?: string;
+}
+
 const SUPPORTED_COMMENT_LANGUAGES = [
   "en",
   "fr",
@@ -394,7 +401,13 @@ const BuyerItemDetails = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { addItem } = useCart();
-  const { user, isLoading: authLoading, authFetch } = useAuth();
+
+  const {
+    user,
+    isLoading: authLoading,
+    authFetch,
+    getAccessToken,
+  } = useAuth();
 
   const currentUserId: string | null =
     user?.id != null ? String(user.id) : null;
@@ -420,6 +433,14 @@ const BuyerItemDetails = () => {
   const requestIdRef = useRef(0);
   const translationPollCountRef = useRef(0);
   const reviewTranslationRequestsRef = useRef<Record<string, number>>({});
+
+  const fetchItemAndReviewsRef = useRef<
+    (showLoading?: boolean) => Promise<void>
+  >(() => Promise.resolve());
+
+  const getAccessTokenRef = useRef(getAccessToken);
+
+  getAccessTokenRef.current = getAccessToken;
 
   const translateProductCategory = (value: string): string => {
     const normalized = value.trim().toLowerCase();
@@ -530,6 +551,8 @@ const BuyerItemDetails = () => {
     }
   };
 
+  fetchItemAndReviewsRef.current = fetchItemAndReviews;
+
   useEffect(() => {
     if (authLoading) return;
 
@@ -545,6 +568,155 @@ const BuyerItemDetails = () => {
       );
     };
   }, [authLoading, id, currentUserId, activeLanguage]);
+
+  // --------------------------- REAL-TIME REVIEW WEBSOCKET ------------------
+  useEffect(() => {
+    if (
+      authLoading ||
+      !id ||
+      !currentUserId ||
+      user?.role !== "buyer"
+    ) {
+      return;
+    }
+
+    let socket: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let reconnectAttempts = 0;
+    let cancelled = false;
+
+    const MAX_RECONNECT_DELAY = 30000;
+
+    const scheduleReconnect = (): void => {
+      if (cancelled || reconnectTimer !== null) return;
+
+      const delay = Math.min(
+        1000 * 2 ** reconnectAttempts,
+        MAX_RECONNECT_DELAY,
+      );
+
+      reconnectAttempts += 1;
+
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        void connect();
+      }, delay);
+    };
+
+    const connect = async (): Promise<void> => {
+      if (cancelled) return;
+
+      try {
+        const token = await getAccessTokenRef.current();
+
+        if (cancelled) return;
+
+        if (!token) {
+          scheduleReconnect();
+          return;
+        }
+
+        const apiBaseUrl = config.API_BASE_URL.replace(/\/+$/, "");
+        const websocketBaseUrl = apiBaseUrl.replace(/^http/, "ws");
+
+        const websocketUrl =
+          `${websocketBaseUrl}/ws/reviews/${id}/` +
+          `?token=${encodeURIComponent(token)}`;
+
+        socket = new WebSocket(websocketUrl);
+
+        socket.onopen = () => {
+          reconnectAttempts = 0;
+        };
+
+        socket.onmessage = (event: MessageEvent<string>) => {
+          try {
+            const message = JSON.parse(
+              event.data,
+            ) as ReviewWebSocketMessage;
+
+            const reviewEvents = [
+              "review_created",
+              "review_updated",
+              "review_deleted",
+              "review_reaction_updated",
+            ];
+
+            if (
+              message.type &&
+              reviewEvents.includes(message.type)
+            ) {
+              void fetchItemAndReviewsRef.current(false);
+            }
+          } catch (err) {
+            console.error(
+              "Unable to process review WebSocket message:",
+              err,
+            );
+          }
+        };
+
+        socket.onerror = () => {
+          socket?.close();
+        };
+
+        socket.onclose = (event: CloseEvent) => {
+          socket = null;
+
+          if (cancelled) return;
+
+          if (event.code === 4401 || event.code === 4403) {
+            console.error(
+              "Review WebSocket authentication failed.",
+            );
+            return;
+          }
+
+          scheduleReconnect();
+        };
+      } catch (err) {
+        if (cancelled) return;
+
+        console.error(
+          "Unable to establish review WebSocket connection:",
+          err,
+        );
+
+        scheduleReconnect();
+      }
+    };
+
+    void connect();
+
+    return () => {
+      cancelled = true;
+
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+
+      if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+
+        if (
+          socket.readyState === WebSocket.OPEN ||
+          socket.readyState === WebSocket.CONNECTING
+        ) {
+          socket.close(1000, "Component unmounted");
+        }
+
+        socket = null;
+      }
+    };
+  }, [
+    authLoading,
+    id,
+    currentUserId,
+    user?.role,
+  ]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -1099,7 +1271,7 @@ const BuyerItemDetails = () => {
     item.translated_description?.trim() || item.description;
 
   return (
-    <div className="mx-auto mt-[90px] max-w-[900px] rounded-[10px] bg-[#fefefe] p-4 text-[#333] shadow-[0_4px_15px_rgba(0,0,0,0.05)] max-[480px]:mb-[30px]">
+    <div className="mx-auto mt-[90px] max-w-[900px] rounded-[10px] bg-[#fefefe] p-4 text-[#333] shadow-[0_4px_15px_rgba(0,0,0,0.05)]">
       <button
         type="button"
         onClick={handleBack}

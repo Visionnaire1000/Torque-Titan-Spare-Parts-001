@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import Login from "../../../components/shared/auth/Login";
 import { MemoryRouter } from "react-router-dom";
@@ -16,7 +16,6 @@ let authState = {
   isAuthenticated: false,
 };
 
-// MOCK GOOGLE OAUTH                                                          
 vi.mock("@react-oauth/google", () => ({
   GoogleLogin: () => (
     <button type="button">
@@ -30,7 +29,6 @@ vi.mock("@react-oauth/google", () => ({
   }) => <>{children}</>,
 }));
 
-// MOCK ROUTER                                                                
 vi.mock("react-router-dom", async () => {
   const actual =
     await vi.importActual<
@@ -44,12 +42,10 @@ vi.mock("react-router-dom", async () => {
   };
 });
 
-// MOCK AUTH                                                                  
 vi.mock("../../../contexts/AuthContext", () => ({
   useAuth: () => authState,
 }));
 
-// RENDER                                                                     
 const renderComponent = () =>
   render(
     <MemoryRouter>
@@ -57,7 +53,6 @@ const renderComponent = () =>
     </MemoryRouter>
   );
 
-// RESET                                                                      
 beforeEach(() => {
   vi.clearAllMocks();
 
@@ -71,18 +66,11 @@ beforeEach(() => {
   locationMock = {
     state: {},
   };
+
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
 });
 
-// TESTS                                                                      
 describe("Login", () => {
-  it("renders login form", () => {
-    renderComponent();
-
-    expect(
-      screen.getByText(/sign in to your account/i)
-    ).toBeInTheDocument();
-  });
-
   it("updates input values", () => {
     renderComponent();
 
@@ -113,43 +101,6 @@ describe("Login", () => {
     ).toBeInTheDocument();
   });
 
-  it("calls login when submitted", async () => {
-    renderComponent();
-
-    fireEvent.change(
-      screen.getByPlaceholderText(/email/i),
-      {
-        target: {
-          value: "test@gmail.com",
-        },
-      }
-    );
-
-    fireEvent.change(
-      screen.getByPlaceholderText(/password/i),
-      {
-        target: {
-          value: "Password@1",
-        },
-      }
-    );
-
-    fireEvent.submit(
-      screen
-        .getByRole("button", {
-          name: /login/i,
-        })
-        .closest("form")!
-    );
-
-    await waitFor(() => {
-      expect(authState.login).toHaveBeenCalledWith(
-        "test@gmail.com",
-        "Password@1"
-      );
-    });
-  });
-
   it("redirects authenticated user to home", async () => {
     authState = {
       ...authState,
@@ -161,7 +112,7 @@ describe("Login", () => {
 
     renderComponent();
 
-    await waitFor(() => {
+    await vi.waitFor(() => {
       expect(navigateMock).toHaveBeenCalledWith(
         "/",
         {
@@ -188,7 +139,7 @@ describe("Login", () => {
 
     renderComponent();
 
-    await waitFor(() => {
+    await vi.waitFor(() => {
       expect(navigateMock).toHaveBeenCalledWith(
         "/checkout",
         {

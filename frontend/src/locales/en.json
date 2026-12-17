@@ -112,7 +112,11 @@
     "clearCartTitle": "Clear your cart?",
     "clearCartDescription": "Remove all {{count}} item(s) from your cart?",
     "closeClearDialog": "Close clear cart dialog",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "itemUnavailableTitle": "Item unavailable",
+    "unavailableItemsNotice": "Some items in your cart are no longer available.",
+    "outOfStock": "Out of stock",
+    "removeUnavailableBeforeCheckout": "Remove unavailable items before proceeding to checkout."
   },
   "itemDetails": {
     "loadError": "Unable to load spare parts. Please check your connection and try again.",
@@ -523,6 +527,8 @@
     "orderNumber": "Order #{{id}}",
     "sparePartFallback": "Spare part",
     "sparePartFor": "for",
+    "itemOutOfStock": "This item is out of stock and is no longer available.",
+    "outOfStock": "Out of stock",
     "categories": {
       "tyre": "Tyre",
       "rim": "Rim",
@@ -628,51 +634,51 @@
     "chooseFile": "Choose File",
     "noFileChosen": "No file chosen",
     "imageRequirements": "JPG, JPEG, PNG, WEBP or GIF · Max 5 MB",
-  "fields": {
-    "category": "Category",
-    "vehicleType": "Vehicle Type",
-    "brand": "Brand",
-    "colour": "Colour",
-    "buyingPrice": "Buying Price",
-    "markedPrice": "Marked Price",
-    "image": "Image"
+    "fields": {
+      "category": "Category",
+      "vehicleType": "Vehicle Type",
+      "brand": "Brand",
+      "colour": "Colour",
+      "buyingPrice": "Buying Price",
+      "markedPrice": "Marked Price",
+      "image": "Image"
+    },
+    "create": "Create",
+    "creating": "Creating...",
+    "update": "Update",
+    "updating": "Updating...",
+    "delete": "Delete",
+    "deleting": "Deleting...",
+    "deleteTitle": "Delete spare part?",
+    "deleteDescription": "Are you sure you want to delete {{item}}? This action cannot be undone.",
+    "deleteSparePart": "Delete Spare Part",
+    "validation": {
+      "brandRequired": "Brand is required",
+      "categoryRequired": "Category is required",
+      "vehicleTypeRequired": "Vehicle type is required",
+      "colourRequired": "Colour is required",
+      "buyingPriceRequired": "Enter a valid buying price",
+      "markedPriceRequired": "Enter a valid marked price",
+      "imageRequired": "Image is required",
+      "invalidImage": "Please select a valid image file",
+      "imageTooLarge": "Image must be 5 MB or smaller"
+    },
+    "messages": {
+      "loadFailed": "Failed to load spare parts",
+      "saveFailed": "Failed to save spare part",
+      "deleteFailed": "Failed to delete spare part",
+      "created": "Spare part created successfully",
+      "updated": "Spare part updated successfully",
+      "deleted": "Spare part deleted successfully"
+    },
+    "accessibility": {
+      "clearSearch": "Clear search",
+      "backToSearch": "Back to search",
+      "backToResults": "Back to search results",
+      "closeDeleteDialog": "Close delete dialog",
+      "removeHistory": "Remove {{label}} from search history"
+    }
   },
-  "create": "Create",
-  "creating": "Creating...",
-  "update": "Update",
-  "updating": "Updating...",
-  "delete": "Delete",
-  "deleting": "Deleting...",
-  "deleteTitle": "Delete spare part?",
-  "deleteDescription": "Are you sure you want to delete {{item}}? This action cannot be undone.",
-  "deleteSparePart": "Delete Spare Part",
-  "validation": {
-    "brandRequired": "Brand is required",
-    "categoryRequired": "Category is required",
-    "vehicleTypeRequired": "Vehicle type is required",
-    "colourRequired": "Colour is required",
-    "buyingPriceRequired": "Enter a valid buying price",
-    "markedPriceRequired": "Enter a valid marked price",
-    "imageRequired": "Image is required",
-    "invalidImage": "Please select a valid image file",
-    "imageTooLarge": "Image must be 5 MB or smaller"
-  },
-  "messages": {
-    "loadFailed": "Failed to load spare parts",
-    "saveFailed": "Failed to save spare part",
-    "deleteFailed": "Failed to delete spare part",
-    "created": "Spare part created successfully",
-    "updated": "Spare part updated successfully",
-    "deleted": "Spare part deleted successfully"
-  },
-  "accessibility": {
-    "clearSearch": "Clear search",
-    "backToSearch": "Back to search",
-    "backToResults": "Back to search results",
-    "closeDeleteDialog": "Close delete dialog",
-    "removeHistory": "Remove {{label}} from search history"
-  }
-},
   "adminManagement": {
     "title": "Admin Management",
     "accessDenied": "Access denied",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "No {{status}} orders match \"{{search}}\". Try another order ID.",
     "sparePart": "Spare part",
     "sparePartUnavailable": "Spare part unavailable",
+    "outOfStock": "Out of stock",
     "forVehicle": "for {{vehicle}}",
     "quantity": "Quantity",
     "unitPrice": "Unit Price",

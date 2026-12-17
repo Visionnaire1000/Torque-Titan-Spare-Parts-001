@@ -5,7 +5,6 @@ import { toast } from "react-toastify";
 import { useTranslation } from "react-i18next";
 import config from "../../config";
 
-
 interface ErrorStateProps {
   onRetry: () => void;
 }
@@ -78,19 +77,8 @@ const TRANSLATION_POLL_INTERVAL = 2000;
 const MAX_TRANSLATION_POLLS = 30;
 
 const SUPPORTED_COMMENT_LANGUAGES = [
-  "en",
-  "fr",
-  "zh",
-  "hi",
-  "es",
-  "pt",
-  "de",
-  "it",
-  "ja",
-  "ko",
-  "ru",
-  "tr",
-  "nl",
+  "en", "fr", "zh", "hi", "es", "pt", "de",
+  "it", "ja", "ko", "ru", "tr", "nl",
 ] as const;
 
 type SupportedCommentLanguage =
@@ -125,8 +113,6 @@ const isSupportedLanguage = (
   );
 };
 
-/* -------------------------------- Error -------------------------------- */
-
 const ErrorState = ({ onRetry }: ErrorStateProps) => {
   const { t } = useTranslation();
 
@@ -151,8 +137,6 @@ const ErrorState = ({ onRetry }: ErrorStateProps) => {
     </div>
   );
 };
-
-/* -------------------------------- Stars -------------------------------- */
 
 const StarRating = ({ value = 0, size = 22 }: StarRatingProps) => {
   const roundedValue = Math.round(value * 2) / 2;
@@ -188,8 +172,6 @@ const StarRating = ({ value = 0, size = 22 }: StarRatingProps) => {
     </div>
   );
 };
-
-/* ----------------------------- Profile Circle ------------------------- */
 
 const getProfileInitials = (displayName: string): string => {
   const name = displayName.trim();
@@ -252,8 +234,6 @@ const ProfileCircle = ({ displayName }: { displayName: string }) => (
   </div>
 );
 
-/* -------------------------------- Skeleton -------------------------------- */
-
 const Skeleton = ({
   width,
   height,
@@ -306,8 +286,6 @@ const ItemDetailsSkeleton = () => (
     </div>
   </div>
 );
-
-/* -------------------------------- Component -------------------------------- */
 
 const LoggedOutItemDetails = () => {
   const { t, i18n } = useTranslation();
@@ -493,6 +471,9 @@ const LoggedOutItemDetails = () => {
     [id, activeLanguage, t],
   );
 
+  const fetchItemAndReviewsRef = useRef(fetchItemAndReviews);
+  fetchItemAndReviewsRef.current = fetchItemAndReviews;
+
   useEffect(() => {
     void fetchItemAndReviews(true);
 
@@ -504,6 +485,131 @@ const LoggedOutItemDetails = () => {
       });
     };
   }, [fetchItemAndReviews]);
+
+  useEffect(() => {
+    if (!id) return;
+
+    let socket: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let reconnectAttempts = 0;
+    let cancelled = false;
+
+    const MAX_RECONNECT_DELAY = 30000;
+
+    const scheduleReconnect = (): void => {
+      if (cancelled || reconnectTimer !== null) return;
+
+      const delay = Math.min(
+        1000 * 2 ** reconnectAttempts,
+        MAX_RECONNECT_DELAY,
+      );
+
+      reconnectAttempts += 1;
+
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+      }, delay);
+    };
+
+    const connect = (): void => {
+      if (cancelled) return;
+
+      try {
+        const apiBaseUrl = config.API_BASE_URL.replace(/\/+$/, "");
+        const websocketBaseUrl = apiBaseUrl.replace(/^http/, "ws");
+
+        const currentSocket = new WebSocket(
+          `${websocketBaseUrl}/ws/reviews/${id}/`,
+        );
+
+        socket = currentSocket;
+
+        currentSocket.onopen = () => {
+          reconnectAttempts = 0;
+          console.info("Public review WebSocket connected.");
+        };
+
+        currentSocket.onmessage = (event: MessageEvent<string>) => {
+          try {
+            const message = JSON.parse(event.data) as {
+              type?: string;
+              review_id?: string;
+              event_id?: string;
+            };
+
+            const reviewEvents = [
+              "review_created",
+              "review_updated",
+              "review_deleted",
+              "review_reaction_updated",
+            ];
+
+            if (
+              message.type &&
+              reviewEvents.includes(message.type)
+            ) {
+              void fetchItemAndReviewsRef.current(false);
+            }
+          } catch (err) {
+            console.error(
+              "Unable to process public review WebSocket message:",
+              err,
+            );
+          }
+        };
+
+        currentSocket.onerror = () => {
+          currentSocket.close();
+        };
+
+        currentSocket.onclose = () => {
+          if (socket === currentSocket) {
+            socket = null;
+          }
+
+          if (!cancelled) {
+            scheduleReconnect();
+          }
+        };
+      } catch (err) {
+        if (cancelled) return;
+
+        console.error(
+          "Unable to establish public review WebSocket connection:",
+          err,
+        );
+
+        scheduleReconnect();
+      }
+    };
+
+    connect();
+
+    return () => {
+      cancelled = true;
+
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+
+      if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+
+        if (
+          socket.readyState === WebSocket.OPEN ||
+          socket.readyState === WebSocket.CONNECTING
+        ) {
+          socket.close(1000, "Logged-out item details unmounted");
+        }
+
+        socket = null;
+      }
+    };
+  }, [id]);
 
   useEffect(() => {
     window.scrollTo({

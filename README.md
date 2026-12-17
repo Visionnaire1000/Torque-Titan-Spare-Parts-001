@@ -2,265 +2,543 @@
 
 ## Project Overview
 
-Torque Titan Spare Parts is an e-commerce platform designed to sell automobiles spareparts online. This website enables the store to efficiently receive orders from buyers and subsequently deliver them as soon as possible.
+Torque Titan Spare Parts is an e-commerce platform designed to sell automobile spare parts online. The platform enables buyers to browse spare parts, place orders, make payments, track deliveries and give reviews while allowing administrators to manage inventory, orders, reviews, and business analytics.
 
+The application also incorporates secure authentication, multilingual support, automated translations, real-time notifications and transactional email services to improve the overall shopping and management experience.
+
+---
 
 ## Tech Stack
 
 ### Backend
-- **Python (Django)** – The backend uses Django, a robust Python web framework
-- **PostgreSQL** – Relational database
-- **Celery** – Handles background tasks, specifically sending emails using Redis as the message broker
-- **Google OAuth** – Provides Continue with Google authentication
-- **Cloudflare R2** – Handles storage of spare-part image files uploaded by admins
-- **Stripe** – Credit/debit card payment processing integration
-- **Paystack** – Mobile Money payment processing via M-Pesa and Airtel Money
-- **PayPal** – Payment processing integration
+
+- **Python (Django)** – Backend framework and REST API.
+- **PostgreSQL** – Relational database.
+- **Google OAuth** – Provides Continue with Google authentication.
+- **Celery** – Handles asynchronous background tasks, including transactional email delivery and translation tasks.
+- **Redis** – Message broker for Celery and supporting infrastructure for background processing.
+- **Brevo SMTP** – Handles outgoing transactional emails, including account verification, password recovery, order notifications and new device login alerts.
+- **Cloudflare R2** – Object storage for spare-part images uploaded by administrators.
+- **Argos Translate** – Machine translation engine for translating spare-part descriptions and buyer comments.
+- **Django Channels / WebSockets** – Supports real-time notifications and updates, including order updates, review activity, and analytics data.
+- **Stripe** – Credit and debit card payment processing.
+- **PayPal** – PayPal payment processing.
+- **Paystack** – Mobile Money payment processing through supported payment methods.
 
 ### Frontend
-- **React + TypeScript** – Used to build the application's user interface
-- **createContext / useContext** – React APIs used for application state management
-- **React Router** – Navigation and client-side routing
-- **Fetch API** – HTTP client for making API requests
-- **Tailwind CSS** – Utility-first CSS framework for responsive styling
+
+- **React + TypeScript** – Application user interface.
+- **React Context API** – Application state management.
+- **React Router** – Client-side navigation.
+- **Fetch API** – HTTP requests to the backend.
+- **Tailwind CSS** – Utility-first CSS framework for responsive styling.
+- **React i18next** – Frontend internationalization and multilingual interface translations.
+- **WebSocket API** – Receives real-time notifications and data updates from the backend.
 
 ### Testing
-- **Vitest** – Frontend unit testing
-- **Pytest** – Backend testing
+
+- **Vitest** – Frontend unit testing.
+- **Pytest** – Backend testing.
 
 ---
 
 ## Features
 
 ### Buyer Capabilities
-- Authentication (Register/Login),including GoogleOAuth
-- Changing password(including after forgetting password) and deleting acccount
-- Filter the available spareparts by the dropdown options
-- Use the smart search bar to filter spareparts by brand and automobile type
-- Add desired spareparts to cart
-- Checkout and pay for selected animals via credit card,mobile money and paypal
-- Cancel order before it is shipped
-- View and track order history
-- View and track own reviews history
-- Give a star rating and write a comment on each sparepart
-- Like or dislike other buyers comments using a thumbs up or down icons
+
+- Register and log in using email authentication.
+- Continue with Google using Google OAuth.
+- Verify accounts using OTP authentication.
+- Change passwords, including forgotten-password recovery.
+- Delete accounts.
+- Browse and filter available spare parts by brand, price and color.
+- Use the smart search bar to find spare parts by brand and automobile type.
+- Add desired spare parts to the shopping cart.
+- Checkout and pay using credit/debit cards, Paystack-supported Mobile Money methods, or PayPal.
+- Receive a confirmatory email after successfully placing an order.
+- Cancel eligible orders before shipment and receive a full refund,an email confirming the cancellation.
+- View and track order history.
+- Receive real-time order notifications and status updates.
+- View personal review history.
+- Give star ratings and write comments on spare parts.
+- Like or dislike other buyers' reviews.
+- View translated spare-part descriptions and buyer comments.
+- Switch between translated and original review comments.
+- Use the application in supported interface languages.
 
 ### Admin Capabilities
-- Authentication (Register/Login),including GoogleOAuth
-- Changing password(including after forgetting password) and deleting account
-- Superadmin can create new admins and remove existing ones
-- Add new spareparts to the database for sale
-- Edit or delete existing spareparts in the database
-- View incoming orders from buyers
-- Mark orders as shipped then ultimately delivered
-- View all star ratings and reviews from buyers,along with the reactions on the comments
-- View Star Rating Analytics,with brand ranking based on star rating
-- View Revenue Analytics,which includes daily,weekly,monthly and annual revenue generation
+
+- Log in using administrator authentication,supports passwords and Google Oauth.
+- Change passwords and recover forgotten passwords.
+- Delete administrator accounts.
+- Allow super administrators to create and remove administrators.
+- Add new spare parts to the inventory.
+- Edit existing spare-part listings.
+- Soft-delete spare-part listings.
+- View incoming orders from buyers.
+- Mark orders as shipped and subsequently delivered.
+- View buyer ratings, reviews, and reactions.
+- View review analytics, including brand rankings based on star ratings.
+- View revenue analytics covering daily, weekly, monthly, and annual revenue.
+- Receive real-time updates for order and review activity.
+- View translated buyer comments and original comments.
+- Manage spare-part information used by the multilingual translation system.
+
+### Authentication and Account Security
+
+- Email and password authentication.
+- OTP-based account verification.
+- Secure password recovery and password-change workflows.
+- OTP expiry, resend cooldowns, verification attempt limits, and temporary lockouts.
+- Google OAuth authentication through Continue with Google.
+- Device identification and login activity tracking.
+- New-device login detection using registered device information.
+- Security alerts when an account is accessed from a previously unrecognized device.
+- Login records containing device and IP information for account activity auditing.
+- Initial administrator password expiry and change enforcement.
+
+### Smart Search
+
+- Smart search functionality for finding spare parts by brand and automobile type.
+- Search and filtering capabilities to help buyers locate relevant listings.
+- Support for filtering available spare parts using listing attributes.
+
+### Internationalization and Translation
+
+- Multilingual frontend interface using React i18next.
+- Support for multiple interface languages.
+- Backend content translation using Argos Translate.
+- Translation of spare-part descriptions.
+- Translation of buyer review comments.
+- Ability to view translated comments and switch back to the original text.
+- Background translation processing using Celery where applicable.
+
+### Real-Time Notifications and Updates
+
+- WebSocket-based communication between the frontend and backend.
+- Real-time order notifications and status updates.
+- Real-time review activity notifications.
+- Live updates for relevant analytics data.
+- Reduced dependence on manual page refreshes when receiving supported updates.
+
+### Transactional Emails
+
+- Asynchronous email processing using Celery.
+- Brevo SMTP for outgoing transactional emails.
+- Account verification and OTP emails.
+- Password recovery emails.
+- Password-change and account-related emails.
+- New-device login security alerts.
+- Order confirmation emails.
+- Order cancellation emails.
+
+### Payment Integrations
+
+- **Stripe** – Secure credit and debit card payments.
+- **PayPal** – PayPal checkout and payment capture.
+- **Paystack** – Mobile Money payments through supported payment methods.
+
+Payment processing includes the relevant checkout, verification, cancellation, and webhook workflows supported by each integration.
 
 ---
 
 ## Database Schema
 
-The backend utilizes the following core models:
+The backend uses Django ORM with PostgreSQL. The database consists of 11 models.
 
-- **Users** – Contains all buyers and admins accounts
-- **Spareparts** – Contains all data about the spareparts
-- **Orders** – Contains all submitted orders data
-- **OrderItems** – Connects spareparts to specific orders
-- **Reviews** - Contains all star ratings and comments data from buyers
-- **ReviewReactions** - Contains likes or dislikes on each comment
+### 1. Users
+
+Stores buyer, administrator, and super administrator accounts.
+
+- UUID primary key.
+- Unique email address.
+- Authentication provider.
+- User role.
+- Account activation status.
+- Email verification status.
+- Hashed OTPs and expiry timestamps for account verification, password recovery, password changes, and account deletion.
+- OTP resend counters and verification attempt counters.
+- Temporary verification and resend lockout timestamps.
+- Initial administrator password expiry tracking.
+- Custom `UsersManager` for account creation.
+
+### 2. Profile
+
+Stores additional personal information associated with a user.
+
+- One-to-one relationship with Users.
+- First name.
+- Last name.
+- Unique phone number.
+- Unique national ID.
+
+### 3. LoginDevice
+
+Tracks devices used by users to authenticate.
+
+- User foreign key.
+- Device identifier.
+- Device information.
+- First-seen timestamp.
+- Last-seen timestamp.
+- Unique constraint on the combination of user and device identifier.
+
+### 4. LoginRecord
+
+Maintains a history of user login activity.
+
+- User foreign key.
+- Optional LoginDevice foreign key.
+- IP address.
+- User agent.
+- Login timestamp.
+
+### 5. Address
+
+Stores delivery address information associated with a user.
+
+- One-to-one relationship with Users.
+- Street address.
+- City.
+- Postal code.
+- Country.
+- Creation and update timestamps.
+
+### 6. SpareParts
+
+Stores spare-part listings available for purchase.
+
+- UUID primary key.
+- Spare-part information, including brand, category, vehicle type, and colour.
+- Buying price.
+- Marked price.
+- Discount information.
+- Image information.
+- Description.
+- Soft-delete status through `is_deleted`.
+- Average rating.
+- Total review count.
+
+Includes methods for discount calculation and updating review statistics.
+
+### 7. CartItems
+
+Stores spare parts added to buyers' shopping carts.
+
+- User foreign key.
+- SpareParts foreign key.
+- Quantity.
+- Creation and update timestamps.
+- Unique constraint on the combination of user and spare part.
+
+### 8. Reviews
+
+Stores buyer ratings and comments on spare parts.
+
+- User foreign key.
+- SpareParts foreign key.
+- Optional comment.
+- Comment language.
+- Optional rating between 1 and 5.
+- Creation timestamp.
+
+A review must contain either a rating or a comment. Spare-part review statistics are updated when reviews are saved or deleted.
+
+### 9. ReviewReactions
+
+Stores buyers' reactions to reviews.
+
+- User foreign key.
+- Reviews foreign key.
+- Reaction type representing a like or dislike.
+- Unique constraint on the combination of user and review.
+
+### 10. Orders
+
+Stores orders submitted by buyers.
+
+- UUID primary key.
+- User foreign key.
+- Address foreign key.
+- Order status.
+- Payment status (`paid`).
+- Payment method.
+- Payment reference.
+- Total price.
+- PayPal exchange rate and total where applicable.
+- Shipping timestamp.
+- Delivery timestamp.
+
+Includes a method for calculating the total order price.
+
+### 11. OrderItems
+
+Connects spare parts to individual orders.
+
+- Orders foreign key.
+- Optional SpareParts foreign key.
+- Quantity.
+- Unit price.
+- Subtotal.
+
+Includes methods for calculating item subtotals and updating the associated order total.
+
+### Model Relationships
+
+| Model | Relationship | Related Model |
+|---|---|---|
+| Users | One-to-one | Profile |
+| Users | One-to-one | Address |
+| Users | One-to-many | LoginDevice |
+| Users | One-to-many | LoginRecord |
+| Users | One-to-many | CartItems |
+| Users | One-to-many | Reviews |
+| Users | One-to-many | ReviewReactions |
+| Users | One-to-many | Orders |
+| LoginDevice | One-to-many | LoginRecord |
+| SpareParts | One-to-many | CartItems |
+| SpareParts | One-to-many | Reviews |
+| SpareParts | One-to-many | OrderItems |
+| Reviews | One-to-many | ReviewReactions |
+| Orders | One-to-many | OrderItems |
+| Address | One-to-many | Orders |
 
 ---
 
-## API Endpoints
+## API Testing (Postman)
 
-### Authentication
+The project includes a Postman collection and environment for testing the Torque Titan Spare Parts API.
 
-- `POST /register/` — Register a new user and receive an OTP for verification
-- `POST /verify-account/` — Verify received OTP
-- `POST /resend-otp/` — Request a new OTP
-- `POST /login/` — Login and receive JWT tokens
-- `POST /auth/google/` — Login/register using Google OAuth
-- `POST /forgot-password/` — Request OTP for password reset
-- `POST /change-password/` — Change an existing password
-- `POST /delete-account/` — Delete the existing account
-- `POST /token/refresh/` — Refresh the access token
-- `POST /logout/` — Logout and invalidate the refresh token
+### Postman Files
 
-### Spare Parts
+- [Torque Titan Spare Parts API Collection](./postman/torque_titan_postman_collection.json)
+- [Torque Titan Local Environment](./postman/torque_titan_postman_environment.json)
 
-- `GET /spareparts/` — List spare parts, supporting filters
-- `GET /spareparts/<string:part_id>/` — View details of a specific spare part
+### Getting Started with Postman
 
-### Reviews
+1. Open Postman.
+2. Import `torque_titan_postman_collection.json`.
+3. Import `torque_titan_postman_environment.json`.
+4. Select **Torque Titan Local** as the active environment.
+5. Start the Django backend.
+6. Authenticate before testing protected endpoints.
 
-- `POST /reviews/<string:part_id>/` — Post a rating and/or comment
-- `PATCH /reviews/<string:review_id>/edit/` — Edit an existing review
-- `DELETE /reviews/<string:review_id>/delete/` — Delete an existing review
-- `POST /reviews/<string:review_id>/react/` — Like or dislike a review
-- `GET /buyer-reviews/` — Fetch the authenticated buyer's reviews
+### Environment Configuration
 
-### Orders
+The supplied local environment uses:
 
-- `GET /orders/` — View buyer orders
-- `POST /orders/` — Place a new order
-- `PATCH /orders/<string:order_id>/` — Update/cancel a buyer order
+```text
+http://localhost:8000
+```
 
-### Admin Account Management
+Update the `base_url` environment variable if the backend runs at a different address.
 
-- `POST /admin/create-admin/` — Superadmin creates a new admin
-- `GET /admin/admins/` — Fetch all existing admins
-- `DELETE /admin/delete-admin/<string:admin_id>/` — Delete an individual admin
-
-### Admin Spare Parts
-
-- `POST /admin/spareparts/` — Add a new spare part
-- `PATCH /admin/spareparts/<string:spare_id>/` — Edit a spare-part listing
-- `DELETE /admin/spareparts/<string:spare_id>/` — Delete a spare-part listing
-
-### Admin Reviews
-
-- `GET /admin/reviews/` — Fetch all buyer ratings and comments
-- `GET /admin/reviews/sparepart/<string:sparepart_id>/` — Fetch ratings and comments for an individual spare part
-- `GET /admin/reviews-analytics/` — Fetch review analytics
-
-### Admin Orders
-
-- `GET /admin/orders/` — Fetch all orders
-- `PATCH /admin/orders/<string:order_id>/` — Update an order's status
-
-### Stripe Checkout
-
-- `POST /checkout/create-stripe-session/` — Create a Stripe Checkout session
-- `POST /checkout/stripe-cancel/` — Handle a cancelled Stripe Checkout session
-- `POST /webhook/stripe/` — Handle Stripe webhook events
-
-### Paystack Checkout
-
-- `POST /checkout/create-paystack-session/` — Create a Paystack payment session
-- `GET /checkout/verify-paystack-session/<string:reference>/` — Verify a Paystack transaction
-- `POST /webhook/paystack/` — Handle Paystack webhook events
-
-### PayPal Checkout
-
-- `POST /checkout/create-paypal-session/` — Create a PayPal order/session
-- `POST /checkout/paypal-capture/` — Capture an approved PayPal payment
-- `POST /checkout/paypal-cancel/` — Handle a cancelled PayPal payment
-- `POST /webhook/paypal/` — Handle PayPal webhook events
-
-### Data Analytics
-
-- `GET /admin/revenue-analytics/` — Fetch revenue analytics
-- `GET /admin/reviews-analytics/` — Fetch review analytics
+The Postman collection organizes requests into functional groups, including authentication, buyer operations, administrator operations, checkout, and webhooks.
 
 ---
 
 ## Getting Started
 
 ### Prerequisites
-- Python 3.8+
-- Node.js 14+
+
+- Python 3.12+
+- Node.js and npm
 - PostgreSQL
+- Redis
+- Git
+
+Additional tools required for local integration testing include:
+
+- Stripe CLI
+- ngrok
 
 ---
 
 ## Backend Setup
 
 1. Clone the repository:
+
 ```bash
 git clone git@github.com:Visionnaire1000/Torque-Titan-Spare-Parts-001.git
-cd backend inside the directory,Torque-Titan-Spare-Parts-001
+cd Torque-Titan-Spare-Parts-001
 ```
 
-2. Create and activate a virtual environment:
+2. Navigate to the backend directory:
+
+```bash
+cd backend
+```
+
+3. Create a virtual environment:
+
 ```bash
 python -m venv venv
-source venv/bin/activate  
 ```
 
-3. Install dependencies:
+4. Activate the virtual environment.
+
+On Linux/macOS:
+
+```bash
+source venv/bin/activate
+```
+
+On Windows:
+
+```bash
+venv\Scripts\activate
+```
+
+5. Install dependencies:
+
 ```bash
 pip install -r requirements.txt
 ```
-4. Set up environment variables
 
-5. Run the migrations
+6. Configure the required environment variables.
+
+These include the database connection, authentication credentials, email configuration, Cloudflare R2 credentials, payment provider credentials, and other integration settings required by the application.
+
+7. Apply database migrations:
+
 ```bash
 python manage.py migrate
 ```
 
-6. Seed the database:
+8. Seed the development database:
+
 ```bash
 python manage.py devSeed
 ```
-7. Start Redis Server
+
+9. Start Redis:
+
 ```bash
 redis-server
 ```
 
-8. Run the development server:
+10. Start the Django development server:
+
 ```bash
 python manage.py runserver
 ```
 
-9. Run the Celery worker inside a virtual environment:
+11. Start the Celery worker in another terminal with the virtual environment activated:
+
 ```bash
-celery -A utils.celery_worker worker --loglevel=info
+celery -A utils.celery_worker.celery worker --loglevel=info
 ```
 
-10. For local Stripe Payment testing run stripe CLI inside a virtual environment
+12. Start the Celery beat in another terminal with the virtual environment activated:
+
+```bash
+celery -A utils.celery_worker.celery beat --loglevel=info
+```
+
+---
+
+## Payment Integration Testing
+
+### Stripe
+
+For local Stripe webhook testing, run the Stripe CLI:
+
 ```bash
 stripe listen --forward-to localhost:8000/webhook/stripe/
 ```
-11. For local Paypal and Paystack(mobile money) Payment testing run ngrok at a root directory
+
+Use the webhook signing secret supplied by the Stripe CLI in the appropriate backend environment variable.
+
+### PayPal and Paystack
+
+For payment integrations that require publicly accessible callback or webhook URLs, start ngrok:
+
 ```bash
 ngrok http 8000
 ```
 
-### Frontend Setup
+Configure the relevant provider callback and webhook URLs using the generated HTTPS address and the corresponding backend routes.
 
-1. Navigate to the frontend directory:
+Use sandbox credentials and test configurations when testing payment integrations.
+
+---
+
+## Frontend Setup
+
+1. Open another terminal.
+2. Navigate to the project frontend directory:
+
+```bash
+cd Torque-Titan-Spare-Parts-001/frontend
+```
+
+If you are already in the project root, simply run:
+
 ```bash
 cd frontend
 ```
 
-2. Install dependencies:
+3. Install dependencies:
+
 ```bash
 npm install
 ```
 
-3. Start development server:
+4. Configure the required frontend environment variables.
+
+5. Start the development server:
+
 ```bash
 npm run dev
 ```
 
+---
+
 ## User Workflows
+
 ### Buyer Workflow
-1. Register/Login
-2. Browse and search listings by type,brand,colour,price
-3. Add spareparts to cart
-4. Checkout and make payments
-5. Track orders
-6. Optionally give star ratings and leave comments
+
+1. Register or log in.
+2. Verify the account where required.
+3. Browse and search spare-part listings by vehicle type, brand, colour, and price.
+4. Add spare parts to the shopping cart.
+5. Checkout and complete payment.
+6. Track orders and delivery progress.
+7. Receive relevant order notifications.
+8. Optionally submit ratings and comments on spare parts.
+9. View reviews and their translations.
 
 ### Admin Workflow
-1. Register/Login
-2. Add spareparts to inventory,edit and delete them when necessary
-3. View and manage orders,marking them as shipped or delivered
-4. View reviews and reviews analytics on spareparts and reach out to buyers whenever necessary
-5. View Revenue Analytics
-6. For Superadmins,create more admins or delete existing ones whenever necessary
 
+1. Log in to the administrator account.
+2. Add spare parts to inventory, edit listings, or soft-delete them when necessary.
+3. View and manage incoming orders.
+4. Update order statuses to shipped or delivered.
+5. View buyer ratings, comments, and reactions.
+6. Monitor review analytics and revenue analytics.
+7. Receive relevant real-time updates.
+8. Super administrators can create and remove administrator accounts.
+
+---
 
 ## Deployment
 
-The application is configured for deployment using Render
+The application is configured for deployment using Render.
 
+Production deployment requires the appropriate configuration of:
+
+- PostgreSQL database.
+- Backend environment variables.
+- Frontend environment variables.
+- Redis and Celery worker services.
+- Brevo SMTP credentials.
+- Cloudflare R2 storage credentials.
+- Google OAuth credentials.
+- Stripe, PayPal, and Paystack credentials.
+- WebSocket and application server configuration.
+
+---
 
 ## License
 
-
 This project is licensed under the MIT License.
-
-
----

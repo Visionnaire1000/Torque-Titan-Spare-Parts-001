@@ -112,7 +112,11 @@
     "clearCartTitle": "Möchten Sie Ihren Warenkorb leeren?",
     "clearCartDescription": "Möchten Sie alle {{count}} Artikel aus Ihrem Warenkorb entfernen?",
     "closeClearDialog": "Dialog zum Leeren des Warenkorbs schließen",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "itemUnavailableTitle": "Artikel nicht verfügbar",
+    "unavailableItemsNotice": "Einige Artikel in Ihrem Warenkorb sind nicht mehr verfügbar.",
+    "outOfStock": "Nicht auf Lager",
+    "removeUnavailableBeforeCheckout": "Bitte entfernen Sie nicht verfügbare Artikel, bevor Sie mit dem Bezahlvorgang fortfahren."
   },
   "itemDetails": {
     "loadError": "Ersatzteile konnten nicht geladen werden. Bitte überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
@@ -523,6 +527,8 @@
     "orderNumber": "Bestellung Nr. {{id}}",
     "sparePartFallback": "Ersatzteil",
     "sparePartFor": "für",
+    "itemOutOfStock": "Dieser Artikel ist nicht auf Lager und nicht mehr verfügbar.",
+    "outOfStock": "Nicht auf Lager",
     "categories": {
       "tyre": "Reifen",
       "rim": "Felge",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "Keine {{status}}-Bestellungen stimmen mit \"{{search}}\" überein. Versuchen Sie eine andere Bestell-ID.",
     "sparePart": "Ersatzteil",
     "sparePartUnavailable": "Ersatzteil nicht verfügbar",
+    "outOfStock": "Nicht auf Lager",
     "forVehicle": "für {{vehicle}}",
     "quantity": "Menge",
     "unitPrice": "Stückpreis",

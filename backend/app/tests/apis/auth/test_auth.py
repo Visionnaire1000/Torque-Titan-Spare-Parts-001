@@ -6,11 +6,9 @@ from rest_framework.test import APIClient
 
 from app.models import Users
 
-
 @pytest.fixture
 def client():
     return APIClient()
-
 
 @pytest.fixture
 def user():
@@ -25,7 +23,6 @@ def user():
 
     return user
 
-
 @pytest.fixture
 def unverified_user():
     user = Users(
@@ -39,10 +36,7 @@ def unverified_user():
 
     return user
 
-
 # REGISTER
-
-
 @pytest.mark.django_db
 def test_register_requires_email_and_password(client):
     response = client.post(
@@ -52,28 +46,40 @@ def test_register_requires_email_and_password(client):
     )
 
     assert response.status_code == 400
-
     assert response.json()["error"] == (
-        "Email and password required"
+        "Email and password are required"
     )
-
 
 @pytest.mark.django_db
 def test_register_requires_password(client):
     response = client.post(
         "/register/",
+        {"email": "user@example.com"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"] == (
+        "Email and password are required"
+    )
+
+@pytest.mark.django_db
+def test_register_rejects_invalid_password(client):
+    response = client.post(
+        "/register/",
         {
-            "email": "user@example.com",
+            "email": "new@example.com",
+            "password": "weakpassword",
         },
         format="json",
     )
 
     assert response.status_code == 400
-
+    assert response.json()["code"] == (
+        "auth.password_policy_invalid"
+    )
 
 # LOGIN
-
-
 @pytest.mark.django_db
 def test_login_requires_email_and_password(client):
     response = client.post(
@@ -83,11 +89,9 @@ def test_login_requires_email_and_password(client):
     )
 
     assert response.status_code == 400
-
     assert response.json()["error"] == (
-        "Email and password required"
+        "Email and password are required"
     )
-
 
 @pytest.mark.django_db
 def test_login_invalid_credentials(client, user):
@@ -101,11 +105,9 @@ def test_login_invalid_credentials(client, user):
     )
 
     assert response.status_code == 401
-
     assert response.json()["error"] == (
-        "Invalid credentials"
+        "Invalid email or password"
     )
-
 
 @pytest.mark.django_db
 def test_login_unknown_user(client):
@@ -119,7 +121,9 @@ def test_login_unknown_user(client):
     )
 
     assert response.status_code == 401
-
+    assert response.json()["error"] == (
+        "Invalid email or password"
+    )
 
 @pytest.mark.django_db
 def test_unverified_user_cannot_login(
@@ -136,15 +140,30 @@ def test_unverified_user_cannot_login(
     )
 
     assert response.status_code == 403
-
     assert response.json()["error"] == (
-        "Please verify your email first"
+        "Please verify your email before logging in"
     )
 
+@pytest.mark.django_db
+def test_login_successful(client, user):
+    response = client.post(
+        "/login/",
+        {
+            "email": user.email,
+            "password": "OldPassword123!",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert "access" in response.json()
+    assert response.json()["code"] == (
+        "auth.login_successful"
+    )
+    assert response.json()["message"] == "Login successful"
+    assert settings.REFRESH_COOKIE_NAME in response.cookies
 
 # GOOGLE LOGIN
-
-
 @pytest.mark.django_db
 def test_google_login_requires_credential(client):
     response = client.post(
@@ -154,15 +173,11 @@ def test_google_login_requires_credential(client):
     )
 
     assert response.status_code == 400
-
     assert response.json()["error"] == (
-        "Google credential required"
+        "Google credential is required."
     )
 
-
 # TOKEN REFRESH
-
-
 @pytest.mark.django_db
 def test_token_refresh_requires_cookie(client):
     response = client.post(
@@ -172,11 +187,9 @@ def test_token_refresh_requires_cookie(client):
     )
 
     assert response.status_code == 401
-
     assert response.json()["error"] == (
-        "Refresh token required"
+        "Refresh token not found"
     )
-
 
 @pytest.mark.django_db
 def test_token_refresh_invalid_cookie(client):
@@ -190,15 +203,11 @@ def test_token_refresh_invalid_cookie(client):
     )
 
     assert response.status_code == 401
-
-    assert "Invalid or expired refresh token" in (
-        response.json()["error"]
+    assert response.json()["error"] == (
+        "Invalid or expired refresh token"
     )
 
-
 # CHANGE PASSWORD
-
-
 @pytest.mark.django_db
 def test_change_password_requires_authentication(client):
     response = client.post(
@@ -209,6 +218,23 @@ def test_change_password_requires_authentication(client):
 
     assert response.status_code == 401
 
+@pytest.mark.django_db
+def test_change_password_requires_password_fields(
+    client,
+    user,
+):
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/change-password/",
+        {},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"] == (
+        "Current password and new password are required."
+    )
 
 @pytest.mark.django_db
 def test_change_password_sends_otp(
@@ -230,15 +256,11 @@ def test_change_password_sends_otp(
 
     data = response.json()
 
-    assert data["status"] == "otp_sent"
-    assert data["message"] == (
-        "Password change OTP sent to your email"
-    )
-
+    assert data["code"] == "auth.otp_sent"
+    assert data["message"] == "OTP sent to your email"
+    assert "wait_seconds" in data
 
 # DELETE ACCOUNT
-
-
 @pytest.mark.django_db
 def test_delete_account_requires_authentication(client):
     response = client.post(
@@ -248,3 +270,22 @@ def test_delete_account_requires_authentication(client):
     )
 
     assert response.status_code == 401
+
+@pytest.mark.django_db
+def test_delete_account_sends_otp(
+    client,
+    user,
+):
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/delete-account/",
+        {},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert response.json()["code"] == "auth.otp_sent"
+    assert response.json()["message"] == (
+        "OTP sent to your email"
+    )

@@ -7,29 +7,33 @@ from app.models import (
     Reviews,
 )
 
-
 @pytest.fixture
 def client():
     return APIClient()
 
-
 @pytest.fixture
 def user():
-    return Users.objects.create(
+    user = Users(
         email="buyer@example.com",
-        password_hash="test-password",
         role="buyer",
+        email_verified=True,
+        auth_provider="local",
     )
-
+    user.set_password("TestPassword123!")
+    user.save()
+    return user
 
 @pytest.fixture
 def second_user():
-    return Users.objects.create(
+    user = Users(
         email="buyer2@example.com",
-        password_hash="test-password",
         role="buyer",
+        email_verified=True,
+        auth_provider="local",
     )
-
+    user.set_password("TestPassword123!")
+    user.save()
+    return user
 
 @pytest.fixture
 def sparepart():
@@ -44,7 +48,6 @@ def sparepart():
         image="https://example.com/tyre.jpg",
     )
 
-
 @pytest.fixture
 def review(user, sparepart):
     return Reviews.objects.create(
@@ -54,62 +57,38 @@ def review(user, sparepart):
         comment="Excellent tyre",
     )
 
-
 # GET REVIEWS
-
 @pytest.mark.django_db
-def test_get_reviews_for_sparepart(
-    client,
-    sparepart,
-    review,
-):
-    response = client.get(
-        f"/reviews/{sparepart.id}/"
-    )
+def test_get_reviews_for_sparepart(client, sparepart, review):
+    response = client.get(f"/reviews/{sparepart.id}/")
 
     assert response.status_code == 200
 
     data = response.json()
 
     assert len(data) == 1
-    assert str(data[0]["id"]) == str(review.id)
+    assert data[0]["id"] == str(review.id)
     assert data[0]["rating"] == 5
     assert data[0]["comment"] == "Excellent tyre"
 
-
 # CREATE REVIEW
-
 @pytest.mark.django_db
-def test_create_review_requires_authentication(
-    client,
-    sparepart,
-):
+def test_create_review_requires_authentication(client, sparepart):
     response = client.post(
         f"/reviews/{sparepart.id}/",
-        {
-            "rating": 5,
-            "comment": "Great product",
-        },
+        {"rating": 5, "comment": "Great product"},
         format="json",
     )
 
     assert response.status_code == 401
 
-
 @pytest.mark.django_db
-def test_create_review(
-    client,
-    user,
-    sparepart,
-):
+def test_create_review(client, user, sparepart):
     client.force_authenticate(user=user)
 
     response = client.post(
         f"/reviews/{sparepart.id}/",
-        {
-            "rating": 5,
-            "comment": "Great product",
-        },
+        {"rating": 5, "comment": "Great product"},
         format="json",
     )
 
@@ -117,34 +96,28 @@ def test_create_review(
 
     data = response.json()
 
-    assert data["rating"] == 5
-    assert data["comment"] == "Great product"
+    assert data["message"] == "Review submitted successfully."
+    assert "review_id" in data
 
-    assert Reviews.objects.filter(
+    created_review = Reviews.objects.get(
         user=user,
         sparepart=sparepart,
-    ).exists()
+    )
 
+    assert created_review.rating == 5
+    assert created_review.comment == "Great product"
 
 @pytest.mark.django_db
-def test_create_review_with_invalid_rating(
-    client,
-    user,
-    sparepart,
-):
+def test_create_review_with_invalid_rating(client, user, sparepart):
     client.force_authenticate(user=user)
 
     response = client.post(
         f"/reviews/{sparepart.id}/",
-        {
-            "rating": 6,
-            "comment": "Invalid rating",
-        },
+        {"rating": 6, "comment": "Invalid rating"},
         format="json",
     )
 
     assert response.status_code == 400
-
 
 @pytest.mark.django_db
 def test_create_review_with_non_integer_rating(
@@ -156,15 +129,11 @@ def test_create_review_with_non_integer_rating(
 
     response = client.post(
         f"/reviews/{sparepart.id}/",
-        {
-            "rating": "excellent",
-            "comment": "Invalid rating",
-        },
+        {"rating": "excellent", "comment": "Invalid rating"},
         format="json",
     )
 
     assert response.status_code == 400
-
 
 @pytest.mark.django_db
 def test_create_review_without_rating_or_comment(
@@ -182,7 +151,6 @@ def test_create_review_without_rating_or_comment(
 
     assert response.status_code == 400
 
-
 @pytest.mark.django_db
 def test_duplicate_review_is_rejected(
     client,
@@ -194,54 +162,38 @@ def test_duplicate_review_is_rejected(
 
     response = client.post(
         f"/reviews/{sparepart.id}/",
-        {
-            "rating": 4,
-            "comment": "Another review",
-        },
+        {"rating": 4, "comment": "Another review"},
         format="json",
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 400
 
     assert Reviews.objects.filter(
         user=user,
         sparepart=sparepart,
     ).count() == 1
 
-
 # EDIT REVIEW
-
 @pytest.mark.django_db
-def test_owner_can_edit_review(
-    client,
-    user,
-    review,
-):
+def test_owner_can_edit_review(client, user, review):
     client.force_authenticate(user=user)
 
     response = client.patch(
         f"/reviews/{review.id}/edit/",
-        {
-            "rating": 4,
-            "comment": "Updated review",
-        },
+        {"rating": 4, "comment": "Updated review"},
         format="json",
     )
 
     assert response.status_code == 200
+    assert response.json()["message"] == "Review updated successfully."
 
     review.refresh_from_db()
 
     assert review.rating == 4
     assert review.comment == "Updated review"
 
-
 @pytest.mark.django_db
-def test_non_owner_cannot_edit_review(
-    client,
-    second_user,
-    review,
-):
+def test_non_owner_cannot_edit_review(client, second_user, review):
     client.force_authenticate(user=second_user)
 
     response = client.patch(
@@ -255,27 +207,15 @@ def test_non_owner_cannot_edit_review(
 
     assert response.status_code == 403
 
-
 # DELETE REVIEW
-
 @pytest.mark.django_db
-def test_owner_can_delete_review(
-    client,
-    user,
-    review,
-):
+def test_owner_can_delete_review(client, user, review):
     client.force_authenticate(user=user)
 
-    response = client.delete(
-        f"/reviews/{review.id}/edit/"
-    )
+    response = client.delete(f"/reviews/{review.id}/edit/")
 
     assert response.status_code == 200
-
-    assert not Reviews.objects.filter(
-        id=review.id
-    ).exists()
-
+    assert not Reviews.objects.filter(id=review.id).exists()
 
 @pytest.mark.django_db
 def test_non_owner_cannot_delete_review(
@@ -285,60 +225,36 @@ def test_non_owner_cannot_delete_review(
 ):
     client.force_authenticate(user=second_user)
 
-    response = client.delete(
-        f"/reviews/{review.id}/edit/"
-    )
+    response = client.delete(f"/reviews/{review.id}/edit/")
 
     assert response.status_code == 403
-
-    assert Reviews.objects.filter(
-        id=review.id
-    ).exists()
-
+    assert Reviews.objects.filter(id=review.id).exists()
 
 # REACTIONS
-
 @pytest.mark.django_db
-def test_reaction_requires_authentication(
-    client,
-    review,
-):
+def test_reaction_requires_authentication(client, review):
     response = client.post(
         f"/reviews/{review.id}/react/",
-        {
-            "is_like": True,
-        },
+        {"is_like": True},
         format="json",
     )
 
     assert response.status_code == 401
 
-
 @pytest.mark.django_db
-def test_user_cannot_react_to_own_review(
-    client,
-    user,
-    review,
-):
+def test_user_cannot_react_to_own_review(client, user, review):
     client.force_authenticate(user=user)
 
     response = client.post(
         f"/reviews/{review.id}/react/",
-        {
-            "is_like": True,
-        },
+        {"is_like": True},
         format="json",
     )
 
     assert response.status_code == 400
 
-
 @pytest.mark.django_db
-def test_reaction_requires_is_like(
-    client,
-    second_user,
-    review,
-):
+def test_reaction_requires_is_like(client, second_user, review):
     client.force_authenticate(user=second_user)
 
     response = client.post(
@@ -349,20 +265,13 @@ def test_reaction_requires_is_like(
 
     assert response.status_code == 400
 
-
 @pytest.mark.django_db
-def test_reaction_requires_boolean(
-    client,
-    second_user,
-    review,
-):
+def test_reaction_requires_boolean(client, second_user, review):
     client.force_authenticate(user=second_user)
 
     response = client.post(
         f"/reviews/{review.id}/react/",
-        {
-            "is_like": "true",
-        },
+        {"is_like": "true"},
         format="json",
     )
 

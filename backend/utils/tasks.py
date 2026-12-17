@@ -1,19 +1,12 @@
 import hashlib
 import logging
-from datetime import timedelta
 
-from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
 from utils.celery_worker import celery
-from utils.cloudflare import (
-    delete_image_from_r2,
-    get_r2_client,
-    get_r2_object_key,
-)
 
-from app.models import Users, SpareParts
+from app.models import Users
 
 from utils.brevo_email import (
     send_admin_credentials_email,
@@ -163,173 +156,6 @@ def lock_expired_initial_admin_accounts():
     )
 
     return locked_count
-
-
-# -------------------------------- CLOUDFLARE R2 --------------------------------
-@celery.task(
-    bind=True,
-    name="utils.tasks.cleanup_r2_image",
-    max_retries=8,
-    default_retry_delay=60,
-)
-def cleanup_r2_image(self, image_url):
-    if not image_url:
-        logger.warning(
-            "R2 deletion skipped: image URL is empty."
-        )
-        return False
-
-    try:
-        deleted = delete_image_from_r2(image_url)
-
-        if not deleted:
-            logger.info(
-                "R2 deletion skipped for unsupported or external URL: %s",
-                image_url,
-            )
-            return False
-
-        logger.info(
-            "R2 image deletion succeeded: %s",
-            image_url,
-        )
-
-        return True
-
-    except Exception as exc:
-        if self.request.retries >= self.max_retries:
-            logger.critical(
-                "R2 image deletion permanently failed after %s retries. Image URL: %s",
-                self.max_retries,
-                image_url,
-                exc_info=True,
-            )
-            raise
-
-        logger.exception(
-            "R2 image deletion failed. Retry %s of %s. URL: %s",
-            self.request.retries + 1,
-            self.max_retries,
-            image_url,
-        )
-
-        raise self.retry(
-            exc=exc,
-            countdown=min(
-                60 * (2 ** self.request.retries),
-                3600,
-            ),
-        )
-
-
-# -------------------------- ORPHAN IMAGE CLEANUP -------------------------------
-@celery.task(
-    bind=True,
-    name="utils.tasks.cleanup_orphaned_r2_images",
-    max_retries=3,
-    default_retry_delay=300,
-)
-def cleanup_orphaned_r2_images(self):
-    """Delete unreferenced R2 spare-part images at least 24 hours old."""
-
-    try:
-        client = get_r2_client()
-        paginator = client.get_paginator("list_objects_v2")
-
-        current_referenced_keys = {
-            key
-            for image_url in (
-                SpareParts.objects
-                .exclude(image__isnull=True)
-                .exclude(image="")
-                .values_list("image", flat=True)
-                .iterator()
-            )
-            if (key := get_r2_object_key(image_url))
-        }
-
-        cutoff = timezone.now() - timedelta(hours=24)
-
-        scanned = 0
-        deleted = 0
-        failed = 0
-        skipped = 0
-
-        for page in paginator.paginate(
-            Bucket=settings.R2_BUCKET_NAME,
-            Prefix="spareparts/",
-        ):
-            for obj in page.get("Contents", []):
-                key = obj["Key"]
-                scanned += 1
-
-                if key in current_referenced_keys:
-                    skipped += 1
-                    continue
-
-                last_modified = obj.get("LastModified")
-
-                if not last_modified or last_modified >= cutoff:
-                    skipped += 1
-                    continue
-
-                try:
-                    client.delete_object(
-                        Bucket=settings.R2_BUCKET_NAME,
-                        Key=key,
-                    )
-
-                    deleted += 1
-
-                    logger.info(
-                        "Deleted orphaned R2 image: %s",
-                        key,
-                    )
-
-                except Exception:
-                    failed += 1
-
-                    logger.exception(
-                        "Failed to delete orphaned R2 image: %s",
-                        key,
-                    )
-
-        result = {
-            "scanned": scanned,
-            "deleted": deleted,
-            "failed": failed,
-            "skipped": skipped,
-        }
-
-        logger.info(
-            "R2 orphan cleanup completed: %s",
-            result,
-        )
-
-        return result
-
-    except Exception as exc:
-        if self.request.retries >= self.max_retries:
-            logger.critical(
-                "R2 orphan cleanup permanently failed after %s retries.",
-                self.max_retries,
-                exc_info=True,
-            )
-            raise
-
-        logger.exception(
-            "R2 orphan cleanup failed. Retry %s of %s.",
-            self.request.retries + 1,
-            self.max_retries,
-        )
-
-        raise self.retry(
-            exc=exc,
-            countdown=min(
-                300 * (2 ** self.request.retries),
-                3600,
-            ),
-        )
 
 
 # -------------------------------- TRANSLATIONS ---------------------------------

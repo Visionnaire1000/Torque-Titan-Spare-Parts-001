@@ -7,7 +7,6 @@ from app.models import Users
 def client():
     return APIClient()
 
-
 @pytest.fixture
 def admin():
     user = Users(
@@ -20,7 +19,6 @@ def admin():
     user.save()
     return user
 
-
 @pytest.fixture
 def super_admin():
     user = Users(
@@ -32,7 +30,6 @@ def super_admin():
     user.set_password("TestPassword123!")
     user.save()
     return user
-
 
 @pytest.fixture
 def buyer():
@@ -48,7 +45,6 @@ def buyer():
 
 
 # CREATE ADMIN
-
 @pytest.mark.django_db
 def test_create_admin_requires_authentication(client):
     response = client.post(
@@ -60,7 +56,6 @@ def test_create_admin_requires_authentication(client):
         format="json",
     )
     assert response.status_code == 401
-
 
 @pytest.mark.django_db
 def test_admin_cannot_create_admin(client, admin):
@@ -75,7 +70,6 @@ def test_admin_cannot_create_admin(client, admin):
     )
     assert response.status_code == 403
 
-
 @pytest.mark.django_db
 def test_buyer_cannot_create_admin(client, buyer):
     client.force_authenticate(user=buyer)
@@ -89,7 +83,6 @@ def test_buyer_cannot_create_admin(client, buyer):
     )
     assert response.status_code == 403
 
-
 @pytest.mark.django_db
 def test_create_admin_requires_email_and_password(client, super_admin):
     client.force_authenticate(user=super_admin)
@@ -99,7 +92,6 @@ def test_create_admin_requires_email_and_password(client, super_admin):
         format="json",
     )
     assert response.status_code == 400
-
 
 @pytest.mark.django_db
 def test_create_admin_requires_password(client, super_admin):
@@ -113,7 +105,6 @@ def test_create_admin_requires_password(client, super_admin):
     )
     assert response.status_code == 400
 
-
 @pytest.mark.django_db
 def test_create_admin_requires_email(client, super_admin):
     client.force_authenticate(user=super_admin)
@@ -125,7 +116,6 @@ def test_create_admin_requires_email(client, super_admin):
         format="json",
     )
     assert response.status_code == 400
-
 
 @pytest.mark.django_db
 def test_create_admin_rejects_duplicate_email(client, super_admin, admin):
@@ -140,14 +130,11 @@ def test_create_admin_rejects_duplicate_email(client, super_admin, admin):
     )
     assert response.status_code == 409
 
-
 # LIST ADMINS
-
 @pytest.mark.django_db
 def test_list_admins_requires_authentication(client):
     response = client.get("/admin/admins/")
     assert response.status_code == 401
-
 
 @pytest.mark.django_db
 def test_admin_cannot_list_admins(client, admin):
@@ -155,23 +142,19 @@ def test_admin_cannot_list_admins(client, admin):
     response = client.get("/admin/admins/")
     assert response.status_code == 403
 
-
 @pytest.mark.django_db
 def test_super_admin_can_list_admins(client, super_admin):
     client.force_authenticate(user=super_admin)
     response = client.get("/admin/admins/")
     assert response.status_code == 200
 
-
 # DELETE ADMIN
-
 @pytest.mark.django_db
 def test_delete_admin_requires_authentication(client, admin):
     response = client.delete(
         f"/admin/delete-admin/{admin.id}/"
     )
     assert response.status_code == 401
-
 
 @pytest.mark.django_db
 def test_admin_cannot_delete_admin(client, admin):
@@ -191,7 +174,6 @@ def test_admin_cannot_delete_admin(client, admin):
     )
 
     assert response.status_code == 403
-
 
 @pytest.mark.django_db
 def test_super_admin_can_delete_admin(client, super_admin, admin):

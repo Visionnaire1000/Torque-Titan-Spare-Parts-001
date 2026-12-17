@@ -112,7 +112,11 @@
     "clearCartTitle": "Очистить корзину?",
     "clearCartDescription": "Удалить все товары ({{count}} шт.) из корзины?",
     "closeClearDialog": "Закрыть окно очистки корзины",
-    "cancel": "Отмена"
+    "cancel": "Отмена",
+    "itemUnavailableTitle": "Недоступные товары",
+    "unavailableItemsNotice": "Некоторые товары в вашей корзине больше недоступны.",
+    "outOfStock": "Нет в наличии",
+    "removeUnavailableBeforeCheckout": "Удалите недоступные товары перед переходом к оформлению заказа."
   },
   "itemDetails": {
     "loadError": "Не удалось загрузить запчасти. Проверьте подключение к интернету и попробуйте снова.",
@@ -523,6 +527,8 @@
     "orderNumber": "Заказ №{{id}}",
     "sparePartFallback": "Запчасть",
     "sparePartFor": "для",
+    "itemOutOfStock": "Этот товар отсутствует в наличии и больше не доступен для покупки.",
+    "outOfStock": "Нет в наличии",
     "categories": {
       "tyre": "Шина",
       "rim": "Диск",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "Нет заказов со статусом «{{status}}», соответствующих запросу «{{search}}». Попробуйте другой ID заказа.",
     "sparePart": "Запчасть",
     "sparePartUnavailable": "Запчасть недоступна",
+    "outOfStock": "Нет в наличии",
     "forVehicle": "для {{vehicle}}",
     "quantity": "Количество",
     "unitPrice": "Цена за единицу",

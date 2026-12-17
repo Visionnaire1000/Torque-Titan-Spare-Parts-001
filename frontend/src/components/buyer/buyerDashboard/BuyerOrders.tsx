@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronUp, ChevronDown, PackageOpen, RefreshCw, Loader2 } from "lucide-react";
+import { ChevronUp, ChevronDown, PackageOpen, RefreshCw, Loader2, ArrowLeft } from "lucide-react";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -14,6 +14,7 @@ interface SparePart {
   category: string;
   vehicle_type: string;
   image: string;
+  is_available?: boolean;
 }
 
 interface OrderItem {
@@ -112,7 +113,7 @@ const ErrorState: React.FC<ErrorStateProps> = ({ onRetry }) => {
 
 const BuyerOrders: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const { authFetch } = useAuth();
+  const { authFetch, getAccessToken } = useAuth();
   const location = useLocation();
 
   const [orders, setOrders] = useState<Order[]>([]);
@@ -139,6 +140,9 @@ const BuyerOrders: React.FC = () => {
   const restoreExpandedOrderRef = useRef<string | null>(null);
   const initialRestoreRef = useRef<boolean>(false);
   const isRestoringRef = useRef<boolean>(false);
+  const activeTabRef = useRef(activeTab);
+
+  activeTabRef.current = activeTab;
 
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -190,6 +194,18 @@ const BuyerOrders: React.FC = () => {
 
     return () => {
       window.history.scrollRestoration = previousScrollRestoration;
+    };
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("buyer_active_orders_tab", activeTab);
+    window.dispatchEvent(new Event("buyerActiveOrdersTabUpdated"));
+  }, [activeTab]);
+
+  useEffect(() => {
+    return () => {
+      localStorage.removeItem("buyer_active_orders_tab");
+      window.dispatchEvent(new Event("buyerActiveOrdersTabUpdated"));
     };
   }, []);
 
@@ -579,7 +595,11 @@ const BuyerOrders: React.FC = () => {
       return;
     }
 
+    activeTabRef.current = tab;
     setActiveTab(tab);
+
+    localStorage.setItem("buyer_active_orders_tab", tab);
+    window.dispatchEvent(new Event("buyerActiveOrdersTabUpdated"));
 
     const ordersInTab = orders.filter(
       (order) => order.status.toLowerCase() === tab,
@@ -596,13 +616,11 @@ const BuyerOrders: React.FC = () => {
       "buyer_seen_order_ids",
       JSON.stringify(updatedSeen),
     );
+
+    window.dispatchEvent(new Event("ordersUpdated"));
   };
 
   useEffect(() => {
-    if (!orders.length) {
-      return;
-    }
-
     const ordersInTab = orders.filter(
       (order) => order.status.toLowerCase() === activeTab,
     );
@@ -633,12 +651,120 @@ const BuyerOrders: React.FC = () => {
   useEffect(() => {
     void fetchOrders();
 
-    const interval = setInterval(() => {
-      void fetchOrders();
-    }, 30000);
+    let socket: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let reconnectDelay = 1000;
+    let manuallyClosed = false;
 
-    return () => clearInterval(interval);
-  }, []);
+    const connect = async (): Promise<void> => {
+      const token = await getAccessToken();
+
+      if (!token || manuallyClosed) {
+        return;
+      }
+
+      const wsBaseUrl = config.API_BASE_URL
+        .replace(/^http/, "ws")
+        .replace(/\/+$/, "");
+
+      const currentSocket = new WebSocket(
+        `${wsBaseUrl}/ws/buyer/?token=${encodeURIComponent(token)}`,
+      );
+
+      socket = currentSocket;
+
+      currentSocket.onopen = () => {
+        reconnectDelay = 1000;
+      };
+
+      currentSocket.onmessage = (event: MessageEvent) => {
+        try {
+          const data = JSON.parse(event.data);
+
+          if (
+            data.type === "order_status_updated" ||
+            data.event === "order_status_updated"
+          ) {
+            const orderId = data.order_id;
+            const status = data.status?.toLowerCase();
+
+            if (!orderId || !status) {
+              return;
+            }
+
+            const updatedOrders = prevOrdersRef.current.map((order) =>
+              order.id === orderId
+                ? { ...order, status }
+                : order,
+            );
+
+            prevOrdersRef.current = updatedOrders;
+
+            localStorage.setItem(
+              "buyer_orders_cache",
+              JSON.stringify(updatedOrders),
+            );
+
+            if (activeTabRef.current === status) {
+              setSeenOrderIds((currentSeen) => {
+                const seenSet = new Set(currentSeen[status] ?? []);
+                seenSet.add(orderId);
+
+                const updatedSeen: SeenOrders = {
+                  ...currentSeen,
+                  [status]: Array.from(seenSet),
+                };
+
+                localStorage.setItem(
+                  "buyer_seen_order_ids",
+                  JSON.stringify(updatedSeen),
+                );
+
+                return updatedSeen;
+              });
+            }
+
+            setOrders(updatedOrders);
+
+            window.dispatchEvent(new Event("ordersUpdated"));
+          }
+        } catch (err) {
+          console.error("Invalid buyer WebSocket message:", err);
+        }
+      };
+
+      currentSocket.onclose = (event) => {
+        if (
+          manuallyClosed ||
+          event.code === 4401 ||
+          event.code === 4403
+        ) {
+          return;
+        }
+
+        reconnectTimer = window.setTimeout(() => {
+          reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+          void connect();
+        }, reconnectDelay);
+      };
+
+      currentSocket.onerror = () => {
+        currentSocket.close();
+      };
+    };
+
+    void connect();
+
+    return () => {
+      manuallyClosed = true;
+
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+
+      socket?.close();
+    };
+  }, [getAccessToken]);
 
   const groupedOrders: Record<string, Order[]> = orders.reduce(
     (acc, order) => {
@@ -649,7 +775,6 @@ const BuyerOrders: React.FC = () => {
       }
 
       acc[status].push(order);
-
       return acc;
     },
     {} as Record<string, Order[]>,
@@ -774,6 +899,13 @@ const BuyerOrders: React.FC = () => {
         autoClose={3000}
         theme="colored"
       />
+
+      <Link
+        to="/"
+        className="mb-10 mt-[-20px] inline-flex items-center justify-start rounded-md p-2 text-[rgb(0,64,128)] transition-colors hover:bg-[#eaf2f8]"
+      >
+        <ArrowLeft size={30} />
+      </Link>
 
       {orderIdToCancel && (
         <div
@@ -1139,42 +1271,49 @@ const BuyerOrders: React.FC = () => {
                             sm:flex-row
                           "
                         >
-                          <Link
-                            to={`/items/${item.sparepart.id}`}
-                            state={{
-                              from: location.pathname,
-                              restoreScrollY: window.scrollY,
-                              expandedOrderId: order.id,
-                            }}
-                            className="flex justify-center sm:block"
-                          >
-                            <img
-                              src={getImageUrl(item.sparepart.image)}
-                              alt={
-                                item.sparepart.brand ||
-                                t("buyerOrders.sparePartFallback")
+                          {item.sparepart.is_available === false ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                toast.error(
+                                  t("buyerOrders.itemOutOfStock", {
+                                    defaultValue: "This item is out of stock and is no longer available.",
+                                  }),
+                                )
                               }
-                              className="
-                                h-24
-                                w-24
-                                rounded-md
-                                object-cover
-                              "
-                              onError={(event) => {
-                                const target = event.currentTarget;
+                              aria-label={t("buyerOrders.itemOutOfStock", {
+                                defaultValue: "This item is out of stock and is no longer available.",
+                              })}
+                              className="relative block"
+                            >
+                              <img
+                                src={getImageUrl(item.sparepart.image)}
+                                alt={item.sparepart.brand}
+                                className="h-16 w-16 rounded object-cover opacity-50 grayscale"
+                              />
 
-                                if (
-                                  target.src.endsWith(
-                                    "/placeholder.png",
-                                  )
-                                ) {
-                                  return;
-                                }
-
-                                target.src = "/placeholder.png";
+                              <span className="absolute inset-0 flex items-center justify-center rounded bg-black/40 px-1 text-center text-xs font-semibold text-white">
+                                {t("buyerOrders.outOfStock", {
+                                  defaultValue: "Out of stock",
+                                })}
+                              </span>
+                            </button>
+                          ) : (
+                            <Link
+                              to={`/items/${item.sparepart.id}`}
+                              state={{
+                                from: location.pathname,
+                                restoreScrollY: window.scrollY,
+                                expandedOrderId: order.id,
                               }}
-                            />
-                          </Link>
+                            >
+                              <img
+                                src={getImageUrl(item.sparepart.image)}
+                                alt={item.sparepart.brand}
+                                className="h-16 w-16 rounded object-cover"
+                              />
+                            </Link>
+                          )}
 
                           <div className="flex-1 text-center sm:text-left">
                             <strong className="block text-base">

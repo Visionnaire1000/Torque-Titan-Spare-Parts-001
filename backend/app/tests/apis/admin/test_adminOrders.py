@@ -1,17 +1,17 @@
-import pytest
+import uuid
 
+import pytest
 from rest_framework.test import APIClient
 
 from app.models import (
     Users,
-    Orders
+    Orders,
+    Address,
 )
-
 
 @pytest.fixture
 def client():
     return APIClient()
-
 
 @pytest.fixture
 def admin():
@@ -25,7 +25,6 @@ def admin():
     user.save()
     return user
 
-
 @pytest.fixture
 def super_admin():
     user = Users(
@@ -37,7 +36,6 @@ def super_admin():
     user.set_password("test-password")
     user.save()
     return user
-
 
 @pytest.fixture
 def buyer():
@@ -51,27 +49,31 @@ def buyer():
     user.save()
     return user
 
-
 @pytest.fixture
-def order(buyer):
-    return Orders.objects.create(
+def address(buyer):
+    return Address.objects.create(
         user=buyer,
-        status="pending",
-        paid=True,
         street="Kenyatta Avenue",
         city="Nairobi",
+        postal_code="",
         country="Kenya",
     )
 
+@pytest.fixture
+def order(buyer, address):
+    return Orders.objects.create(
+        user=buyer,
+        address=address,
+        status="pending",
+        paid=True,
+    )
 
 # AUTHORIZATION
-
 @pytest.mark.django_db
 def test_admin_orders_requires_authentication(client):
     response = client.get("/admin/orders/")
 
     assert response.status_code == 401
-
 
 @pytest.mark.django_db
 def test_buyer_cannot_access_admin_orders(client, buyer):
@@ -82,7 +84,6 @@ def test_buyer_cannot_access_admin_orders(client, buyer):
     assert response.status_code == 403
     assert response.json()["error"] == "Admins only"
 
-
 @pytest.mark.django_db
 def test_admin_can_access_orders(client, admin):
     client.force_authenticate(user=admin)
@@ -90,7 +91,6 @@ def test_admin_can_access_orders(client, admin):
     response = client.get("/admin/orders/")
 
     assert response.status_code == 200
-
 
 @pytest.mark.django_db
 def test_super_admin_can_access_orders(client, super_admin):
@@ -100,9 +100,7 @@ def test_super_admin_can_access_orders(client, super_admin):
 
     assert response.status_code == 200
 
-
 # GET ORDERS
-
 @pytest.mark.django_db
 def test_admin_orders_returns_orders(client, admin, order):
     client.force_authenticate(user=admin)
@@ -116,10 +114,11 @@ def test_admin_orders_returns_orders(client, admin, order):
     assert "orders" in data
     assert len(data["orders"]) == 1
 
-    assert str(data["orders"][0]["id"]) == str(order.id)
-    assert data["orders"][0]["status"] == "pending"
-    assert data["orders"][0]["paid"] is True
+    order_data = data["orders"][0]
 
+    assert str(order_data["id"]) == str(order.id)
+    assert order_data["status"] == "pending"
+    assert order_data["paid"] is True
 
 @pytest.mark.django_db
 def test_admin_orders_returns_address(client, admin, order):
@@ -135,9 +134,28 @@ def test_admin_orders_returns_address(client, admin, order):
         "Kenyatta Avenue, Nairobi, Kenya"
     )
 
+@pytest.mark.django_db
+def test_admin_orders_excludes_unpaid_orders(
+    client,
+    admin,
+    buyer,
+    address,
+):
+    Orders.objects.create(
+        user=buyer,
+        address=address,
+        status="pending",
+        paid=False,
+    )
+
+    client.force_authenticate(user=admin)
+
+    response = client.get("/admin/orders/")
+
+    assert response.status_code == 200
+    assert response.json()["orders"] == []
 
 # PATCH ORDER STATUS
-
 @pytest.mark.django_db
 def test_buyer_cannot_update_admin_order(
     client,
@@ -154,7 +172,6 @@ def test_buyer_cannot_update_admin_order(
 
     assert response.status_code == 403
     assert response.json()["error"] == "Admins only"
-
 
 @pytest.mark.django_db
 def test_admin_can_update_order_to_shipped(
@@ -182,7 +199,6 @@ def test_admin_can_update_order_to_shipped(
     assert data["status"] == "shipped"
     assert data["shipped_at"] is not None
 
-
 @pytest.mark.django_db
 def test_admin_can_cancel_order(
     client,
@@ -203,7 +219,6 @@ def test_admin_can_cancel_order(
 
     assert order.status == "cancelled"
 
-
 @pytest.mark.django_db
 def test_update_order_requires_status(
     client,
@@ -220,7 +235,6 @@ def test_update_order_requires_status(
 
     assert response.status_code == 400
     assert response.json()["error"] == "Missing status field"
-
 
 @pytest.mark.django_db
 def test_update_order_rejects_invalid_status(
@@ -241,7 +255,6 @@ def test_update_order_rejects_invalid_status(
         "Cannot change order status from 'pending' to 'completed'"
     )
 
-
 @pytest.mark.django_db
 def test_update_nonexistent_order_returns_404(
     client,
@@ -250,7 +263,7 @@ def test_update_nonexistent_order_returns_404(
     client.force_authenticate(user=admin)
 
     response = client.patch(
-        "/admin/orders/00000000-0000-0000-0000-000000000000/",
+        f"/admin/orders/{uuid.uuid4()}/",
         {"status": "shipped"},
         format="json",
     )

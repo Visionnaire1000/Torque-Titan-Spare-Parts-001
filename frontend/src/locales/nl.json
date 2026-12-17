@@ -112,7 +112,11 @@
     "clearCartTitle": "Uw winkelwagen legen?",
     "clearCartDescription": "Alle {{count}} artikel(en) uit uw winkelwagen verwijderen?",
     "closeClearDialog": "Dialoogvenster voor het legen van de winkelwagen sluiten",
-    "cancel": "Annuleren"
+    "cancel": "Annuleren",
+    "itemUnavailableTitle": "Artikel niet beschikbaar",
+    "unavailableItemsNotice": "Sommige artikelen in uw winkelwagen zijn niet langer beschikbaar.",
+    "outOfStock": "Niet op voorraad",
+    "removeUnavailableBeforeCheckout": "Verwijder de niet-beschikbare artikelen voordat u afrekent."
   },
   "itemDetails": {
     "loadError": "De auto-onderdelen kunnen niet worden geladen. Controleer uw verbinding en probeer het opnieuw.",
@@ -523,6 +527,8 @@
     "orderNumber": "Bestelling #{{id}}",
     "sparePartFallback": "Auto-onderdeel",
     "sparePartFor": "voor",
+    "itemOutOfStock": "Dit artikel is niet meer beschikbaar omdat het niet op voorraad is.",
+    "outOfStock": "Niet op voorraad",
     "categories": {
       "tyre": "Band",
       "rim": "Velg",
@@ -798,6 +804,7 @@
     "noOrdersMatchSearch": "Geen bestellingen met status {{status}} komen overeen met \"{{search}}\". Probeer een andere bestel-ID.",
     "sparePart": "Auto-onderdeel",
     "sparePartUnavailable": "Auto-onderdeel niet beschikbaar",
+    "outOfStock": "Niet op voorraad",
     "forVehicle": "voor {{vehicle}}",
     "quantity": "Hoeveelheid",
     "unitPrice": "Prijs per stuk",

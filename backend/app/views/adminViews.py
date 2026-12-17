@@ -10,6 +10,7 @@ from django.db.models.functions import (
     TruncMonth,
     TruncYear,
 )
+
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -26,17 +27,19 @@ from app.models import (
     OrderItems,
     SpareParts,
     Reviews,
+    CartItems,
 )
 
-from utils.cloudflare import (
-    upload_image_to_r2,
-    is_r2_image_url,
+from app.websocket_utils import (
+    broadcast_buyer_event,
+    broadcast_admin_event,
 )
+
+from utils.cloudflare import upload_image_to_r2
 
 from utils.tasks import (
     send_admin_credentials_email_task,
     send_order_status_email_task,
-    cleanup_r2_image,
     send_account_unlocked_email_task,
 )
 
@@ -577,17 +580,6 @@ class AdminSparePartsView(APIView):
     def _normalize_category(self, value):
         return normalize_sparepart_category(value)
 
-    def _schedule_r2_image_cleanup(self, image_url):
-        if not image_url or not is_r2_image_url(image_url):
-            return
-
-        try:
-            cleanup_r2_image.delay(image_url)
-        except Exception:
-            logger.exception(
-                "Failed to schedule Cloudflare R2 image cleanup."
-            )
-
     def post(self, request):
         if not self._check_admin(request):
             return Response(
@@ -596,7 +588,6 @@ class AdminSparePartsView(APIView):
             )
 
         data = request.data
-        image_url = None
 
         try:
             required_fields = [
@@ -684,22 +675,16 @@ class AdminSparePartsView(APIView):
             )
 
         except ValueError as exc:
-            if image_url:
-                self._schedule_r2_image_cleanup(image_url)
-
             return Response(
                 {"error": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        except Exception as exc:
-            if image_url:
-                self._schedule_r2_image_cleanup(image_url)
-
+        except Exception:
             logger.exception("Failed to create spare part.")
 
             return Response(
-                {"error": str(exc)},
+                {"error": "Failed to create spare part"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -713,11 +698,10 @@ class AdminSparePartsView(APIView):
         spare = get_object_or_404(
             SpareParts,
             id=spare_id,
+            is_deleted=False,
         )
 
         data = request.data
-        old_image_url = spare.image
-        new_image_url = None
 
         try:
             changes_detected = False
@@ -810,11 +794,9 @@ class AdminSparePartsView(APIView):
             image_file = request.FILES.get("image")
 
             if image_file:
-                new_image_url = upload_image_to_r2(
+                spare.image = upload_image_to_r2(
                     image_file
                 )
-
-                spare.image = new_image_url
                 changes_detected = True
 
             if not changes_detected:
@@ -831,9 +813,6 @@ class AdminSparePartsView(APIView):
 
             spare.save()
 
-            if new_image_url and old_image_url != new_image_url:
-                self._schedule_r2_image_cleanup(old_image_url)
-
             return Response(
                 {
                     "message": "Spare part updated successfully",
@@ -846,25 +825,19 @@ class AdminSparePartsView(APIView):
             )
 
         except ValueError as exc:
-            if new_image_url:
-                self._schedule_r2_image_cleanup(new_image_url)
-
             return Response(
                 {"error": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        except Exception as exc:
-            if new_image_url:
-                self._schedule_r2_image_cleanup(new_image_url)
-
+        except Exception:
             logger.exception(
                 "Failed to update spare part %s.",
                 spare_id,
             )
 
             return Response(
-                {"error": str(exc)},
+                {"error": "Failed to update spare part"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -875,17 +848,54 @@ class AdminSparePartsView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        spare = get_object_or_404(
-            SpareParts,
-            id=spare_id,
-        )
-
-        image_url = spare.image
-
         try:
-            spare.delete()
+            with transaction.atomic():
+                spare = (
+                    SpareParts.objects
+                    .select_for_update()
+                    .filter(
+                        id=spare_id,
+                        is_deleted=False,
+                    )
+                    .first()
+                )
 
-            self._schedule_r2_image_cleanup(image_url)
+                if not spare:
+                    return Response(
+                        {"error": "Spare part not found"},
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
+
+                sparepart_id = str(spare.id)
+
+                cart_user_ids = list(
+                    CartItems.objects
+                    .filter(sparepart=spare)
+                    .values_list(
+                        "user_id",
+                        flat=True,
+                    )
+                    .distinct()
+                )
+
+                spare.is_deleted = True
+                spare.save(
+                    update_fields=["is_deleted"]
+                )
+
+                for user_id in cart_user_ids:
+                    broadcast_buyer_event(
+                        user_id,
+                        "cart_item_unavailable",
+                        {
+                            "type": "cart_item_unavailable",
+                            "sparepart_id": sparepart_id,
+                            "message": (
+                                "This item is no longer available "
+                                "because it is out of stock."
+                            ),
+                        },
+                    )
 
             return Response(
                 {
@@ -894,15 +904,15 @@ class AdminSparePartsView(APIView):
                 status=status.HTTP_200_OK,
             )
 
-        except Exception as exc:
+        except Exception:
             logger.exception(
-                "Failed to delete spare part %s.",
+                "Failed to soft-delete spare part %s.",
                 spare_id,
             )
 
             return Response(
-                {"error": str(exc)},
-                status=status.HTTP_400_BAD_REQUEST,
+                {"error": "Internal server error"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
 
@@ -945,16 +955,44 @@ class AdminReviewsView(APIView):
                 context={"request": request},
             ).data
 
-            review_dict["sparepart_id"] = str(
-                review.sparepart_id
+            sparepart = review.sparepart
+
+            review_dict["sparepart_id"] = (
+                str(review.sparepart_id)
+                if review.sparepart_id
+                else None
             )
 
-            sparepart = review.sparepart
+            review_dict["sparepart"] = (
+                {
+                    "id": str(sparepart.id),
+                    "brand": sparepart.brand,
+                    "category": sparepart.category,
+                    "vehicle_type": sparepart.vehicle_type,
+                    "image_url": sparepart.image,
+                    "buying_price": money_to_float(
+                        sparepart.buying_price
+                    ),
+                    "discount_percentage": float(
+                        sparepart.discount_percentage or 0
+                    ),
+                    "is_available": not sparepart.is_deleted,
+                    "is_deleted": sparepart.is_deleted,
+                }
+                if sparepart
+                else None
+            )
 
             review_dict["sparepart_image"] = (
                 sparepart.image
                 if sparepart and sparepart.image
                 else None
+            )
+
+            review_dict["sparepart_is_available"] = (
+                not sparepart.is_deleted
+                if sparepart
+                else False
             )
 
             user = review.user
@@ -1030,6 +1068,7 @@ class AdminReviewsBySparePartView(APIView):
             .select_related(
                 "user",
                 "user__profile",
+                "sparepart",
             )
             .prefetch_related(
                 "likes",
@@ -1048,8 +1087,44 @@ class AdminReviewsBySparePartView(APIView):
                 context={"request": request},
             ).data
 
-            review_dict["sparepart_id"] = str(
-                review.sparepart_id
+            sparepart = review.sparepart
+
+            review_dict["sparepart_id"] = (
+                str(review.sparepart_id)
+                if review.sparepart_id
+                else None
+            )
+
+            review_dict["sparepart"] = (
+                {
+                    "id": str(sparepart.id),
+                    "brand": sparepart.brand,
+                    "category": sparepart.category,
+                    "vehicle_type": sparepart.vehicle_type,
+                    "image_url": sparepart.image,
+                    "buying_price": money_to_float(
+                        sparepart.buying_price
+                    ),
+                    "discount_percentage": float(
+                        sparepart.discount_percentage or 0
+                    ),
+                    "is_available": not sparepart.is_deleted,
+                    "is_deleted": sparepart.is_deleted,
+                }
+                if sparepart
+                else None
+            )
+
+            review_dict["sparepart_image"] = (
+                sparepart.image
+                if sparepart and sparepart.image
+                else None
+            )
+
+            review_dict["sparepart_is_available"] = (
+                not sparepart.is_deleted
+                if sparepart
+                else False
             )
 
             user = review.user
@@ -1375,6 +1450,9 @@ class AdminOrdersView(APIView):
                                     item.sparepart.vehicle_type
                                 ),
                                 "image": item.sparepart.image,
+                                "is_available": (
+                                    not item.sparepart.is_deleted
+                                ),
                             }
                             if item.sparepart
                             else None
@@ -1451,6 +1529,7 @@ class AdminOrdersView(APIView):
 
                 customer_email = order.user.email
                 order_id_value = str(order.id)
+                buyer_id = order.user_id
 
                 order.status = new_status
 
@@ -1473,6 +1552,33 @@ class AdminOrdersView(APIView):
                         "delivered_at",
                     ]
                 )
+
+                if new_status in ["shipped", "delivered"]:
+                    broadcast_buyer_event(
+                        buyer_id,
+                        "order_status_updated",
+                        {
+                            "order_id": order_id_value,
+                            "status": new_status,
+                        },
+                    )
+
+                broadcast_admin_event(
+                    "admin_order_updated",
+                    {
+                        "order_id": order_id_value,
+                        "status": new_status,
+                    },
+                )
+
+                if new_status == "cancelled":
+                    broadcast_admin_event(
+                        "admin_revenue_analytics_updated",
+                        {
+                            "order_id": order_id_value,
+                            "reason": "order_cancelled",
+                        },
+                    )
 
                 if new_status in ["shipped", "delivered"]:
 

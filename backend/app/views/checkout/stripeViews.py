@@ -21,6 +21,8 @@ from app.models import (
     CartItems,
 )
 
+from app.websocket_utils import broadcast_admin_event
+
 from utils.tasks import (
     send_order_confirmation_email_task,
 )
@@ -208,6 +210,43 @@ def clear_user_cart(user):
     ).delete()
 
 
+def get_stripe_session_value(session, key, default=None):
+    if isinstance(session, dict):
+        return session.get(key, default)
+
+    return getattr(session, key, default)
+
+
+def get_stripe_order_id(session):
+    metadata = get_stripe_session_value(
+        session,
+        "metadata",
+    )
+
+    if not metadata:
+        return None
+
+    if isinstance(metadata, dict):
+        return metadata.get("order_id")
+
+    return getattr(metadata, "order_id", None)
+
+
+def get_stripe_payment_intent(session):
+    payment_reference = get_stripe_session_value(
+        session,
+        "payment_intent",
+    )
+
+    if isinstance(payment_reference, str):
+        return payment_reference
+
+    if payment_reference:
+        return getattr(payment_reference, "id", None)
+
+    return None
+
+
 def mark_order_as_failed(
     order_id,
     payment_reference=None,
@@ -325,8 +364,8 @@ def mark_order_as_paid(
 
         clear_user_cart(order.user)
 
-        customer_email = order.user.email
         order_id_value = str(order.id)
+        customer_email = order.user.email
         payment_method = order.payment_method
 
         logger.info(
@@ -349,7 +388,40 @@ def mark_order_as_paid(
                     order_id_value,
                 )
 
+        def broadcast_order_update():
+            try:
+                broadcast_admin_event(
+                    "admin_order_updated",
+                    {
+                        "order_id": order_id_value,
+                        "status": order.status,
+                        "paid": True,
+                    },
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to broadcast admin order update "
+                    "for order %s",
+                    order_id_value,
+                )
+
+            try:
+                broadcast_admin_event(
+                    "admin_revenue_analytics_updated",
+                    {
+                        "order_id": order_id_value,
+                        "reason": "order_paid",
+                    },
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to broadcast admin revenue update "
+                    "for order %s",
+                    order_id_value,
+                )
+
         transaction.on_commit(send_confirmation_email)
+        transaction.on_commit(broadcast_order_update)
 
         return order
 
@@ -556,9 +628,26 @@ class CreateStripeSessionView(APIView):
                     update_fields=["total_price"]
                 )
 
+                transaction.on_commit(
+                    lambda: broadcast_admin_event(
+                        "admin_order_updated",
+                        {
+                            "order_id": str(order.id),
+                            "status": order.status,
+                            "paid": False,
+                        },
+                    )
+                )
+
             cancel_url = (
                 f"{settings.STRIPE_CANCEL_URL}?"
                 f"{urlencode({'order_id': str(order.id)})}"
+            )
+
+            success_url = (
+                f"{settings.STRIPE_SUCCESS_URL}"
+                f"{'&' if '?' in settings.STRIPE_SUCCESS_URL else '?'}"
+                "session_id={CHECKOUT_SESSION_ID}"
             )
 
             checkout_session = stripe.checkout.Session.create(
@@ -574,7 +663,7 @@ class CreateStripeSessionView(APIView):
                     },
                 },
                 customer_email=current_user.email,
-                success_url=settings.STRIPE_SUCCESS_URL,
+                success_url=success_url,
                 cancel_url=cancel_url,
                 locale=stripe_locale,
                 idempotency_key=f"stripe-checkout-{order.id}",
@@ -631,6 +720,231 @@ class CreateStripeSessionView(APIView):
         )
 
 
+# --------------------------- VERIFY STRIPE CHECKOUT SESSION ---------------------------
+class VerifyStripeSessionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        session_id = request.data.get("session_id")
+
+        if not session_id:
+            return Response(
+                {"error": "Missing Stripe Checkout Session ID"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        stripe.api_key = settings.STRIPE_SECRET_KEY
+
+        try:
+            session = stripe.checkout.Session.retrieve(
+                session_id
+            )
+
+        except stripe.error.StripeError:
+            logger.exception(
+                "Failed to retrieve Stripe Checkout Session %s",
+                session_id,
+            )
+
+            return Response(
+                {
+                    "processing": True,
+                    "error": "Unable to verify payment yet",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        except Exception:
+            logger.exception(
+                "Unexpected Stripe session verification error"
+            )
+
+            return Response(
+                {
+                    "processing": True,
+                    "error": "Payment verification is still processing",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        order_id = get_stripe_order_id(session)
+
+        if not order_id:
+            return Response(
+                {"error": "Stripe session has no associated order"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            order = (
+                Orders.objects
+                .prefetch_related("order_items")
+                .get(
+                    pk=order_id,
+                    user=request.user,
+                )
+            )
+
+        except Orders.DoesNotExist:
+            return Response(
+                {"error": "Order not found"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if order.payment_method != "stripe":
+            return Response(
+                {"error": "Invalid payment method"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if get_stripe_session_value(session, "mode") != "payment":
+            return Response(
+                {"error": "Invalid Stripe Checkout Session mode"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        session_currency = get_stripe_session_value(
+            session,
+            "currency",
+        )
+
+        if (
+            not session_currency
+            or session_currency.upper() != "KES"
+        ):
+            return Response(
+                {"error": "Invalid or missing payment currency"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        session_amount = get_stripe_session_value(
+            session,
+            "amount_total",
+        )
+
+        if session_amount is None:
+            return Response(
+                {
+                    "processing": True,
+                    "error": "Stripe has not confirmed the payment amount yet",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        try:
+            expected_amount = calculate_stripe_expected_amount(
+                order
+            )
+
+        except Exception:
+            logger.exception(
+                "Could not calculate expected Stripe amount for order %s",
+                order_id,
+            )
+
+            return Response(
+                {
+                    "processing": True,
+                    "error": "Order payment verification is still processing",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        if session_amount != expected_amount:
+            logger.error(
+                "Stripe amount mismatch for order %s: Stripe=%s, expected=%s",
+                order_id,
+                session_amount,
+                expected_amount,
+            )
+
+            return Response(
+                {"error": "Payment amount mismatch"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        payment_status = get_stripe_session_value(
+            session,
+            "payment_status",
+        )
+
+        if payment_status != "paid":
+            session_status = get_stripe_session_value(
+                session,
+                "status",
+            )
+
+            if session_status == "expired":
+                mark_order_as_expired(order.id)
+
+                return Response(
+                    {
+                        "success": False,
+                        "error": "Stripe Checkout Session has expired",
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            return Response(
+                {
+                    "processing": True,
+                    "message": "Stripe payment has not been confirmed yet",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        payment_reference = get_stripe_payment_intent(session)
+
+        if not payment_reference:
+            return Response(
+                {
+                    "processing": True,
+                    "error": "Stripe payment reference is not available yet",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        try:
+            mark_order_as_paid(
+                order.id,
+                payment_reference,
+            )
+
+        except ValueError as exc:
+            logger.error(
+                "Stripe verification validation error for order %s: %s",
+                order_id,
+                str(exc),
+            )
+
+            return Response(
+                {"error": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        except Exception:
+            logger.exception(
+                "Stripe order finalization failed for order %s",
+                order_id,
+            )
+
+            return Response(
+                {
+                    "processing": True,
+                    "error": "Payment received. Order confirmation is still processing.",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        return Response(
+            {
+                "success": True,
+                "order_id": str(order.id),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 # --------------------------- CANCEL STRIPE SESSION ---------------------------
 class CancelStripeSessionView(APIView):
     permission_classes = [AllowAny]
@@ -644,11 +958,6 @@ class CancelStripeSessionView(APIView):
                 {"error": "Missing order ID"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        # Do not mark the order as cancelled here.
-        # A return to the Checkout cancel URL does not guarantee
-        # that the Checkout session can no longer complete.
-        # The checkout.session.expired webhook handles expiration.
 
         return HttpResponseRedirect(
             settings.STRIPE_CANCEL_URL
@@ -707,14 +1016,7 @@ class StripeWebhookView(APIView):
 
         if event_type == "checkout.session.completed":
             session = payment_object
-
-            metadata = (
-                session.metadata.to_dict()
-                if session.metadata
-                else {}
-            )
-
-            order_id = metadata.get("order_id")
+            order_id = get_stripe_order_id(session)
 
             if not order_id:
                 return Response(
@@ -756,7 +1058,9 @@ class StripeWebhookView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            payment_reference = session.payment_intent
+            payment_reference = get_stripe_payment_intent(
+                session
+            )
 
             if not payment_reference:
                 return Response(
@@ -764,46 +1068,41 @@ class StripeWebhookView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            if not isinstance(payment_reference, str):
-                payment_reference = payment_reference.id
-
             try:
-                with transaction.atomic():
-                    order = (
-                        Orders.objects
-                        .select_for_update()
-                        .prefetch_related("order_items")
-                        .get(pk=order_id)
+                order = (
+                    Orders.objects
+                    .prefetch_related("order_items")
+                    .get(pk=order_id)
+                )
+
+                if order.payment_method != "stripe":
+                    return Response(
+                        {"error": "Invalid payment method"},
+                        status=status.HTTP_400_BAD_REQUEST,
                     )
 
-                    if order.payment_method != "stripe":
-                        return Response(
-                            {"error": "Invalid payment method"},
-                            status=status.HTTP_400_BAD_REQUEST,
-                        )
+                expected_amount = calculate_stripe_expected_amount(
+                    order
+                )
 
-                    expected_amount = calculate_stripe_expected_amount(
-                        order
+                if session.amount_total != expected_amount:
+                    logger.error(
+                        "Stripe amount mismatch for order %s: "
+                        "Stripe=%s, expected=%s",
+                        order_id,
+                        session.amount_total,
+                        expected_amount,
                     )
 
-                    if session.amount_total != expected_amount:
-                        logger.error(
-                            "Stripe amount mismatch for order %s: "
-                            "Stripe=%s, expected=%s",
-                            order_id,
-                            session.amount_total,
-                            expected_amount,
-                        )
-
-                        return Response(
-                            {"error": "Payment amount mismatch"},
-                            status=status.HTTP_400_BAD_REQUEST,
-                        )
-
-                    mark_order_as_paid(
-                        order.id,
-                        payment_reference,
+                    return Response(
+                        {"error": "Payment amount mismatch"},
+                        status=status.HTTP_400_BAD_REQUEST,
                     )
+
+                mark_order_as_paid(
+                    order.id,
+                    payment_reference,
+                )
 
             except Orders.DoesNotExist:
                 return Response(
@@ -842,13 +1141,7 @@ class StripeWebhookView(APIView):
             "checkout.session.async_payment_failed",
             "payment_intent.payment_failed",
         ):
-            metadata = (
-                payment_object.metadata.to_dict()
-                if payment_object.metadata
-                else {}
-            )
-
-            order_id = metadata.get("order_id")
+            order_id = get_stripe_order_id(payment_object)
 
             if not order_id:
                 logger.warning(
@@ -864,14 +1157,9 @@ class StripeWebhookView(APIView):
             if event_type == "payment_intent.payment_failed":
                 payment_reference = payment_object.id
             else:
-                payment_reference = payment_object.payment_intent
-
-                if not isinstance(payment_reference, str):
-                    payment_reference = (
-                        payment_reference.id
-                        if payment_reference
-                        else None
-                    )
+                payment_reference = get_stripe_payment_intent(
+                    payment_object
+                )
 
             try:
                 order = Orders.objects.get(pk=order_id)
@@ -917,13 +1205,7 @@ class StripeWebhookView(APIView):
             )
 
         if event_type == "checkout.session.expired":
-            metadata = (
-                payment_object.metadata.to_dict()
-                if payment_object.metadata
-                else {}
-            )
-
-            order_id = metadata.get("order_id")
+            order_id = get_stripe_order_id(payment_object)
 
             if not order_id:
                 return Response(

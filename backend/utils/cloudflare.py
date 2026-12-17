@@ -104,19 +104,3 @@ def upload_image_to_r2(image_file):
     )
 
     return f"{settings.R2_PUBLIC_URL.rstrip('/')}/{object_key}"
-
-
-# ------------------------------ DELETE IMAGE ------------------------------------------
-def delete_image_from_r2(image_url):
-    object_key = get_r2_object_key(image_url)
-
-    if object_key is None:
-        return False
-
-    get_r2_client().delete_object(
-        Bucket=settings.R2_BUCKET_NAME,
-        Key=object_key,
-    )
-
-    return True
-

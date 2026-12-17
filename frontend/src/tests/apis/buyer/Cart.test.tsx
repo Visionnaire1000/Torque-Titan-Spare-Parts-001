@@ -1,10 +1,10 @@
-import { render, screen, fireEvent, cleanup,  waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { toast } from "react-toastify";
 import Cart from "../../../components/buyer/Cart";
 
-/* ---------------- Router ---------------- */
+/* Router */
 const navigateMock = vi.fn();
 
 vi.mock("react-router-dom", async () => {
@@ -16,7 +16,7 @@ vi.mock("react-router-dom", async () => {
   };
 });
 
-/* ---------------- Toast ---------------- */
+/* Toast */
 vi.mock("react-toastify", () => ({
   toast: {
     success: vi.fn(),
@@ -27,18 +27,19 @@ vi.mock("react-toastify", () => ({
   },
 }));
 
-/* ---------------- Types ---------------- */
+/* Cart Context */
 interface MockCartItem {
   id: string;
+  sparepart_id?: string;
   brand: string;
   category: string;
   vehicle_type: string;
   buying_price: number;
   image: string;
   quantity: number;
+  is_available: boolean;
 }
 
-/* ---------------- Cart Context ---------------- */
 const removeItemMock = vi.fn();
 const updateQuantityMock = vi.fn();
 const clearCartMock = vi.fn();
@@ -49,14 +50,14 @@ let cartState = {
   updateQuantity: updateQuantityMock,
   clearCart: clearCartMock,
   total: 0,
-  itemCount: 0,
+  loading: false,
 };
 
 vi.mock("../../../contexts/CartContext", () => ({
   useCart: () => cartState,
 }));
 
-/* ---------------- Auth Context ---------------- */
+/* Auth Context */
 let authState = {
   isAuthenticated: false,
 };
@@ -65,18 +66,60 @@ vi.mock("../../../contexts/AuthContext", () => ({
   useAuth: () => authState,
 }));
 
-/* ---------------- Sample Item ---------------- */
+/* Translation */
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, any>) => {
+      const translations: Record<string, string> = {
+        "cart.title": "Shopping Cart",
+        "cart.empty": "Your cart is empty",
+        "cart.item": "Item",
+        "cart.price": "Price",
+        "cart.quantity": "Quantity",
+        "cart.subtotal": "Subtotal",
+        "cart.actions": "Actions",
+        "cart.total": "Total",
+        "cart.clearCart": "Clear Cart",
+        "cart.proceedToCheckout": "Proceed to Checkout",
+        "cart.checkoutLoginRequired": "Please login to proceed with checkout",
+        "cart.removeUnavailableBeforeCheckout":
+          "Please remove unavailable items from your cart before checkout.",
+        "cart.unavailableItemsNotice":
+          "Some items in your cart are out of stock. Remove these items before proceeding to checkout.",
+        "cart.outOfStock": "Out of stock",
+        "cart.clearCartTitle": "Clear Cart?",
+        "cart.clearCartDescription": `Are you sure you want to remove all ${options?.count ?? ""} items from your cart?`,
+        "cart.cancel": "Cancel",
+        "cart.closeClearDialog": "Close",
+        "cart.loading": "Loading cart",
+        "cart.clearFailed": "Failed to clear cart",
+        "cart.decreaseQuantity": "Decrease quantity",
+        "cart.increaseQuantity": "Increase quantity",
+        "cart.removeItem": "Remove item",
+        "common.productFor": "for",
+        "productCategories.engine": "Engine",
+        "productCategories.car": "Car",
+      };
+
+      return translations[key] ?? options?.defaultValue ?? key;
+    },
+  }),
+}));
+
+/* Sample Item */
 const cartItem: MockCartItem = {
   id: "1",
+  sparepart_id: "101",
   brand: "Toyota",
   category: "Engine",
   vehicle_type: "Car",
   buying_price: 1000,
   image: "test.jpg",
   quantity: 2,
+  is_available: true,
 };
 
-/* ---------------- Helpers ---------------- */
+/* Helpers */
 const renderComponent = () =>
   render(
     <MemoryRouter>
@@ -89,13 +132,13 @@ const loadCart = () => {
     ...cartState,
     items: [cartItem],
     total: 2000,
-    itemCount: 2,
+    loading: false,
   };
 };
 
-/* ---------------- Setup ---------------- */
+/* Setup */
 beforeEach(() => {
-  vi.resetAllMocks();
+  vi.clearAllMocks();
 
   cartState = {
     items: [],
@@ -103,7 +146,7 @@ beforeEach(() => {
     updateQuantity: updateQuantityMock,
     clearCart: clearCartMock,
     total: 0,
-    itemCount: 0,
+    loading: false,
   };
 
   authState = {
@@ -116,16 +159,16 @@ afterEach(() => {
 });
 
 describe("Cart Component", () => {
-      it("renders empty cart message", () => {
+  it("renders empty cart message", () => {
     renderComponent();
 
     expect(
-      screen.getByText(/your cart is empty/i)
+      screen.getByText("Your cart is empty")
     ).toBeInTheDocument();
 
     expect(
       screen.queryByRole("button", {
-        name: /proceed to checkout/i,
+        name: "Proceed to Checkout",
       })
     ).not.toBeInTheDocument();
   });
@@ -136,11 +179,11 @@ describe("Cart Component", () => {
     renderComponent();
 
     expect(
-      screen.getByText(/Toyota Engine for Car/i)
+      screen.getByText("Toyota Engine for Car")
     ).toBeInTheDocument();
 
     expect(
-      screen.getByText(/KES 1,000/i)
+      screen.getByText("KES 1,000")
     ).toBeInTheDocument();
 
     expect(
@@ -153,7 +196,7 @@ describe("Cart Component", () => {
 
     renderComponent();
 
-    const totals = screen.getAllByText(/KES 2,000/i);
+    const totals = screen.getAllByText("KES 2,000");
 
     expect(totals.length).toBeGreaterThanOrEqual(2);
   });
@@ -165,15 +208,8 @@ describe("Cart Component", () => {
 
     const image = screen.getByRole("img");
 
-    expect(image).toHaveAttribute(
-      "src",
-      "test.jpg"
-    );
-
-    expect(image).toHaveAttribute(
-      "alt",
-      "Toyota"
-    );
+    expect(image).toHaveAttribute("src", "test.jpg");
+    expect(image).toHaveAttribute("alt", "Toyota");
   });
 
   it("renders the table headers", () => {
@@ -181,40 +217,25 @@ describe("Cart Component", () => {
 
     renderComponent();
 
-    expect(
-      screen.getByText(/item/i)
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText(/price/i)
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText(/quantity/i)
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText(/subtotal/i)
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText(/actions/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText("Item")).toBeInTheDocument();
+    expect(screen.getByText("Price")).toBeInTheDocument();
+    expect(screen.getByText("Quantity")).toBeInTheDocument();
+    expect(screen.getByText("Subtotal")).toBeInTheDocument();
+    expect(screen.getByText("Actions")).toBeInTheDocument();
   });
-    it("increments quantity", () => {
+
+  it("increments quantity", () => {
     loadCart();
 
     renderComponent();
 
-    const buttons = screen.getAllByRole("button");
-
-    // First quantity controls are "-" then "+"
-    fireEvent.click(buttons[1]);
-
-    expect(updateQuantityMock).toHaveBeenCalledWith(
-      "1",
-      3
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Increase quantity",
+      })
     );
+
+    expect(updateQuantityMock).toHaveBeenCalledWith("1", 3);
   });
 
   it("decrements quantity", () => {
@@ -222,14 +243,13 @@ describe("Cart Component", () => {
 
     renderComponent();
 
-    const buttons = screen.getAllByRole("button");
-
-    fireEvent.click(buttons[0]);
-
-    expect(updateQuantityMock).toHaveBeenCalledWith(
-      "1",
-      1
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Decrease quantity",
+      })
     );
+
+    expect(updateQuantityMock).toHaveBeenCalledWith("1", 1);
   });
 
   it("removes an item", () => {
@@ -238,26 +258,86 @@ describe("Cart Component", () => {
     renderComponent();
 
     fireEvent.click(
-      screen.getByLabelText(/remove item/i)
+      screen.getByRole("button", {
+        name: "Remove item",
+      })
     );
 
     expect(removeItemMock).toHaveBeenCalledWith("1");
   });
 
-  it("shows confirmation toast when clearing cart", () => {
+  it("opens the clear cart confirmation dialog", () => {
     loadCart();
 
     renderComponent();
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /clear cart/i,
+        name: "Clear Cart",
       })
     );
 
-    expect(toast.warn).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("dialog")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Clear Cart?")
+    ).toBeInTheDocument();
 
     expect(clearCartMock).not.toHaveBeenCalled();
+  });
+
+  it("closes the clear cart dialog when Cancel is clicked", () => {
+    loadCart();
+
+    renderComponent();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Clear Cart",
+      })
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Cancel",
+      })
+    );
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+
+    expect(clearCartMock).not.toHaveBeenCalled();
+  });
+
+  it("clears the cart when confirmation is accepted", async () => {
+    loadCart();
+
+    clearCartMock.mockResolvedValue(undefined);
+
+    renderComponent();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Clear Cart",
+      })
+    );
+
+    const dialog = screen.getByRole("dialog");
+
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: "Clear Cart",
+      }).at(-1)!
+    );
+
+    await waitFor(() => {
+      expect(clearCartMock).toHaveBeenCalledTimes(1);
+    });
+
+    expect(dialog).not.toBeInTheDocument();
   });
 
   it("renders clear cart button", () => {
@@ -267,7 +347,7 @@ describe("Cart Component", () => {
 
     expect(
       screen.getByRole("button", {
-        name: /clear cart/i,
+        name: "Clear Cart",
       })
     ).toBeInTheDocument();
   });
@@ -279,12 +359,12 @@ describe("Cart Component", () => {
 
     expect(
       screen.getByRole("button", {
-        name: /proceed to checkout/i,
+        name: "Proceed to Checkout",
       })
     ).toBeInTheDocument();
   });
 
-    it("navigates to checkout when authenticated", async () => {
+  it("navigates to checkout when authenticated", async () => {
     loadCart();
 
     authState = {
@@ -295,14 +375,12 @@ describe("Cart Component", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /proceed to checkout/i,
+        name: "Proceed to Checkout",
       })
     );
 
     await waitFor(() => {
-      expect(navigateMock).toHaveBeenCalledWith(
-        "/checkout"
-      );
+      expect(navigateMock).toHaveBeenCalledWith("/checkout");
     });
 
     expect(toast.error).not.toHaveBeenCalled();
@@ -319,7 +397,7 @@ describe("Cart Component", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /proceed to checkout/i,
+        name: "Proceed to Checkout",
       })
     );
 
@@ -328,15 +406,45 @@ describe("Cart Component", () => {
         "Please login to proceed with checkout"
       );
 
-      expect(navigateMock).toHaveBeenCalledWith(
-        "/login",
-        {
-          state: {
-            from: "/cart",
-          },
-        }
-      );
+      expect(navigateMock).toHaveBeenCalledWith("/login", {
+        state: {
+          from: "/cart",
+        },
+      });
     });
+  });
+
+  it("does not allow checkout when unavailable items exist", () => {
+    cartState = {
+      ...cartState,
+      items: [
+        {
+          ...cartItem,
+          is_available: false,
+        },
+      ],
+      total: 2000,
+    };
+
+    authState = {
+      isAuthenticated: true,
+    };
+
+    renderComponent();
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Out of stock")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", {
+        name: "Proceed to Checkout",
+      })
+    ).toBeDisabled();
+
+    expect(navigateMock).not.toHaveBeenCalled();
   });
 
   it("does not show checkout button when cart is empty", () => {
@@ -344,7 +452,7 @@ describe("Cart Component", () => {
 
     expect(
       screen.queryByRole("button", {
-        name: /proceed to checkout/i,
+        name: "Proceed to Checkout",
       })
     ).not.toBeInTheDocument();
   });

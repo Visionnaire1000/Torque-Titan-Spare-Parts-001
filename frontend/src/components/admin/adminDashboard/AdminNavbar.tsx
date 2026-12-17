@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Link, useNavigate, useLocation } from "react-router-dom";
 import { Menu, Home, User, Package, MessageSquare, ChartNoAxesCombined } from "lucide-react";
@@ -13,10 +13,6 @@ interface Order {
   status: string;
 }
 
-interface Review {
-  id: string;
-}
-
 interface SeenOrderIds {
   pending: string[];
   shipped: string[];
@@ -24,220 +20,514 @@ interface SeenOrderIds {
   cancelled: string[];
 }
 
+interface ReviewNotification {
+  event_id: string;
+  review_id: string;
+  created_at: string;
+}
+
+interface AdminWebSocketMessage {
+  type: string;
+  data?: {
+    event_id?: string;
+    review_id?: string;
+    order_id?: string;
+    id?: string;
+    status?: string;
+    [key: string]: unknown;
+  };
+}
+
 const AdminNavbar = () => {
   const { t } = useTranslation();
-  const { logout, authFetch, user } = useAuth();
+  const { logout, user, getAccessToken } = useAuth();
 
-  const [showDropdown, setShowDropdown] =
-    useState<boolean>(false);
-
-  const [newReviewsCount, setNewReviewsCount] =
-    useState<number>(0);
-
-  const [orderNotifications, setOrderNotifications] =
-    useState<number>(0);
+  const [showDropdown, setShowDropdown] = useState<boolean>(false);
+  const [newReviewsCount, setNewReviewsCount] = useState<number>(0);
+  const [orderNotifications, setOrderNotifications] = useState<number>(0);
 
   const navigate = useNavigate();
   const location = useLocation();
 
-  const calculateOrderNotifications = (): void => {
-    const orders: Order[] = JSON.parse(
-      localStorage.getItem("admin_orders_cache") || "[]"
-    );
+  /* ---------------- Active Orders Tab ---------------- */
+  const getActiveOrdersTab = useCallback((): string | null => {
+    if (!window.location.pathname.startsWith("/admin-orders")) {
+      return null;
+    }
 
-    const seenRaw: Partial<SeenOrderIds> = JSON.parse(
-      localStorage.getItem("admin_seen_order_ids") || "{}"
-    );
+    return (
+      new URLSearchParams(window.location.search).get("tab") ||
+      "pending"
+    ).toLowerCase();
+  }, []);
 
-    const seenPending = new Set(seenRaw.pending || []);
-    const seenCancelled = new Set(seenRaw.cancelled || []);
-
-    const pendingUnseen = orders.filter(
-      (order) =>
-        order.status.toLowerCase() === "pending" &&
-        !seenPending.has(order.id)
-    ).length;
-
-    const cancelledUnseen = orders.filter(
-      (order) =>
-        order.status.toLowerCase() === "cancelled" &&
-        !seenCancelled.has(order.id)
-    ).length;
-
-    setOrderNotifications(
-      pendingUnseen + cancelledUnseen
-    );
-  };
-
-  const markPendingOrdersAsSeen = (): void => {
-    const orders: Order[] = JSON.parse(
-      localStorage.getItem("admin_orders_cache") || "[]"
-    );
-
-    const seenRaw: Partial<SeenOrderIds> = JSON.parse(
-      localStorage.getItem("admin_seen_order_ids") || "{}"
-    );
-
-    const pendingIds = orders
-      .filter(
-        (order) =>
-          order.status.toLowerCase() === "pending"
-      )
-      .map((order) => order.id);
-
-    const updatedSeen: SeenOrderIds = {
-      pending: Array.from(
-        new Set([
-          ...(seenRaw.pending || []),
-          ...pendingIds,
-        ])
-      ),
-      shipped: seenRaw.shipped || [],
-      delivered: seenRaw.delivered || [],
-      cancelled: seenRaw.cancelled || [],
-    };
-
-    localStorage.setItem(
-      "admin_seen_order_ids",
-      JSON.stringify(updatedSeen)
-    );
-
-    calculateOrderNotifications();
-
-    window.dispatchEvent(
-      new Event("admin_orders_updated")
-    );
-  };
-
-  const calculateReviewNotifications = (
-    data: Review[] | null = null
-  ): void => {
-    const reviews: Review[] =
-      data ??
-      JSON.parse(
-        localStorage.getItem("admin_reviews_cache") || "[]"
-      );
-
-    const seen: string[] = JSON.parse(
-      localStorage.getItem("admin_seen_review_ids") || "[]"
-    );
-
-    const seenSet = new Set(seen);
-
-    const unseen = reviews.filter(
-      (review) => !seenSet.has(review.id)
-    ).length;
-
-    setNewReviewsCount(unseen);
-  };
-
-  const fetchReviewNotifications = async (): Promise<void> => {
-    if (!user) return;
-
+  /* ---------------- Order Notifications ---------------- */
+  const calculateOrderNotifications = useCallback((): void => {
     try {
-      const res = await authFetch(
-        `${config.API_BASE_URL}/admin/reviews`
+      const orders: Order[] = JSON.parse(
+        localStorage.getItem("admin_orders_cache") || "[]"
       );
 
-      const data: Review[] = await res.json();
+      const seenRaw: Partial<SeenOrderIds> = JSON.parse(
+        localStorage.getItem("admin_seen_order_ids") || "{}"
+      );
+
+      const activeTab = getActiveOrdersTab();
+
+      const tabsToCount = ["pending", "cancelled"];
+
+      let total = 0;
+
+      tabsToCount.forEach((tab) => {
+        if (activeTab === tab) {
+          return;
+        }
+
+        const seenIds = new Set(
+          seenRaw[tab as keyof SeenOrderIds] || []
+        );
+
+        const unseenCount = orders.filter(
+          (order) =>
+            order.status?.toLowerCase() === tab &&
+            !seenIds.has(order.id)
+        ).length;
+
+        total += unseenCount;
+      });
+
+      setOrderNotifications(total);
+    } catch {
+      setOrderNotifications(0);
+    }
+  }, [getActiveOrdersTab]);
+
+  /* ---------------- Review Notifications ---------------- */
+  const calculateReviewNotifications = useCallback((): void => {
+    try {
+      const notifications: ReviewNotification[] = JSON.parse(
+        localStorage.getItem("admin_review_notifications") || "[]"
+      );
+
+      const seenIds: string[] = JSON.parse(
+        localStorage.getItem("admin_seen_review_notification_ids") || "[]"
+      );
+
+      const seenSet = new Set(seenIds);
+
+      const uniqueUnreadIds = new Set(
+        notifications
+          .filter(
+            (notification) =>
+              notification.event_id &&
+              !seenSet.has(notification.event_id)
+          )
+          .map((notification) => notification.event_id)
+      );
+
+      setNewReviewsCount(uniqueUnreadIds.size);
+    } catch {
+      setNewReviewsCount(0);
+    }
+  }, []);
+
+  /* ---------------- Mark Orders As Seen ---------------- */
+  const markOrdersAsSeen = (): void => {
+    try {
+      const orders: Order[] = JSON.parse(
+        localStorage.getItem("admin_orders_cache") || "[]"
+      );
+
+      const seenRaw: Partial<SeenOrderIds> = JSON.parse(
+        localStorage.getItem("admin_seen_order_ids") || "{}"
+      );
+
+      const pendingIds = orders
+        .filter((order) => order.status?.toLowerCase() === "pending")
+        .map((order) => order.id);
+
+      const updatedSeen: SeenOrderIds = {
+        pending: Array.from(
+          new Set([...(seenRaw.pending || []), ...pendingIds])
+        ),
+        shipped: seenRaw.shipped || [],
+        delivered: seenRaw.delivered || [],
+        cancelled: seenRaw.cancelled || [],
+      };
 
       localStorage.setItem(
-        "admin_reviews_cache",
-        JSON.stringify(data)
+        "admin_seen_order_ids",
+        JSON.stringify(updatedSeen)
       );
 
-      calculateReviewNotifications(data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const markReviewsAsSeen = async (): Promise<void> => {
-    try {
-      const res = await authFetch(
-        `${config.API_BASE_URL}/admin/reviews`
-      );
-
-      const data: Review[] = await res.json();
-
-      const allIds = data.map(
-        (review) => review.id
-      );
-
-      localStorage.setItem(
-        "admin_seen_review_ids",
-        JSON.stringify(allIds)
-      );
-
-      window.dispatchEvent(
-        new Event("admin_reviews_updated")
-      );
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  useEffect(() => {
-    calculateOrderNotifications();
-    fetchReviewNotifications();
-
-    const handleOrders = (): void =>
       calculateOrderNotifications();
 
-    const handleReviews = (): void =>
+      window.dispatchEvent(new Event("admin_orders_updated"));
+    } catch (error) {
+      console.error("Unable to mark orders as seen:", error);
+    }
+  };
+
+  /* ---------------- Mark Individual Order As Seen ---------------- */
+  const markOrderAsSeen = (orderId: string, status: string): void => {
+    const normalizedStatus = status.toLowerCase();
+
+    if (
+      normalizedStatus !== "pending" &&
+      normalizedStatus !== "cancelled"
+    ) {
+      return;
+    }
+
+    try {
+      const seenRaw: Partial<SeenOrderIds> = JSON.parse(
+        localStorage.getItem("admin_seen_order_ids") || "{}"
+      );
+
+      const updatedSeen: SeenOrderIds = {
+        pending: seenRaw.pending || [],
+        shipped: seenRaw.shipped || [],
+        delivered: seenRaw.delivered || [],
+        cancelled: seenRaw.cancelled || [],
+      };
+
+      if (!updatedSeen[normalizedStatus].includes(orderId)) {
+        updatedSeen[normalizedStatus].push(orderId);
+      }
+
+      localStorage.setItem(
+        "admin_seen_order_ids",
+        JSON.stringify(updatedSeen)
+      );
+    } catch (error) {
+      console.error("Unable to mark order as seen:", error);
+    }
+  };
+
+  /* ---------------- Mark Active Tab Orders As Seen ---------------- */
+  const markActiveTabOrdersAsSeen = useCallback((): void => {
+    const activeTab = getActiveOrdersTab();
+
+    if (
+      activeTab !== "pending" &&
+      activeTab !== "cancelled"
+    ) {
+      calculateOrderNotifications();
+      return;
+    }
+
+    try {
+      const orders: Order[] = JSON.parse(
+        localStorage.getItem("admin_orders_cache") || "[]"
+      );
+
+      const seenRaw: Partial<SeenOrderIds> = JSON.parse(
+        localStorage.getItem("admin_seen_order_ids") || "{}"
+      );
+
+      const activeOrderIds = orders
+        .filter(
+          (order) =>
+            order.status?.toLowerCase() === activeTab
+        )
+        .map((order) => order.id);
+
+      const updatedSeen: SeenOrderIds = {
+        pending: seenRaw.pending || [],
+        shipped: seenRaw.shipped || [],
+        delivered: seenRaw.delivered || [],
+        cancelled: seenRaw.cancelled || [],
+      };
+
+      updatedSeen[activeTab] = Array.from(
+        new Set([
+          ...updatedSeen[activeTab],
+          ...activeOrderIds,
+        ])
+      );
+
+      localStorage.setItem(
+        "admin_seen_order_ids",
+        JSON.stringify(updatedSeen)
+      );
+
+      calculateOrderNotifications();
+
+      window.dispatchEvent(new Event("admin_orders_updated"));
+    } catch (error) {
+      console.error("Unable to mark active tab orders as seen:", error);
+    }
+  }, [getActiveOrdersTab, calculateOrderNotifications]);
+
+  /* ---------------- Notification Listeners ---------------- */
+  useEffect(() => {
+    calculateOrderNotifications();
+    calculateReviewNotifications();
+
+    const handleOrders = (): void => {
+      calculateOrderNotifications();
+    };
+
+    const handleReviews = (): void => {
       calculateReviewNotifications();
+    };
 
-    window.addEventListener(
-      "admin_orders_updated",
-      handleOrders as EventListener
-    );
-
-    window.addEventListener(
-      "admin_reviews_updated",
-      handleReviews as EventListener
-    );
-
-    const handleStorage = (
-      e: StorageEvent
-    ): void => {
+    const handleStorage = (event: StorageEvent): void => {
       if (
-        e.key === "admin_orders_cache" ||
-        e.key === "admin_seen_order_ids"
+        event.key === "admin_orders_cache" ||
+        event.key === "admin_seen_order_ids"
       ) {
         calculateOrderNotifications();
       }
 
       if (
-        e.key === "admin_reviews_cache" ||
-        e.key === "admin_seen_review_ids"
+        event.key === "admin_review_notifications" ||
+        event.key === "admin_seen_review_notification_ids"
       ) {
         calculateReviewNotifications();
       }
     };
 
+    window.addEventListener("admin_orders_updated", handleOrders);
+    window.addEventListener("admin_reviews_updated", handleReviews);
+    window.addEventListener(
+      "admin_review_notifications_updated",
+      handleReviews
+    );
     window.addEventListener("storage", handleStorage);
 
     return () => {
+      window.removeEventListener("admin_orders_updated", handleOrders);
+      window.removeEventListener("admin_reviews_updated", handleReviews);
       window.removeEventListener(
-        "admin_orders_updated",
-        handleOrders as EventListener
+        "admin_review_notifications_updated",
+        handleReviews
       );
-
-      window.removeEventListener(
-        "admin_reviews_updated",
-        handleReviews as EventListener
-      );
-
-      window.removeEventListener(
-        "storage",
-        handleStorage
-      );
+      window.removeEventListener("storage", handleStorage);
     };
-  }, [user]);
+  }, [user, calculateOrderNotifications, calculateReviewNotifications]);
 
-  const getActiveTabClass = (
-    tabRoute: string
-  ): string => {
+  /* ---------------- Active Tab Changes ---------------- */
+  useEffect(() => {
+    markActiveTabOrdersAsSeen();
+  }, [location.pathname, location.search, markActiveTabOrdersAsSeen]);
+
+  /* ---------------- Admin WebSocket ---------------- */
+  useEffect(() => {
+    if (!user || !["admin", "super_admin"].includes(user.role)) {
+      return;
+    }
+
+    let manuallyClosed = false;
+    let reconnectDelay = 1000;
+    let reconnectTimer: number | undefined;
+    let socket: WebSocket | null = null;
+
+    const connect = async (): Promise<void> => {
+      if (manuallyClosed) return;
+
+      try {
+        const token = await getAccessToken();
+
+        if (!token || manuallyClosed) return;
+
+        const wsBaseUrl = config.API_BASE_URL
+          .replace(/^http/, "ws")
+          .replace(/\/+$/, "");
+
+        const currentSocket = new WebSocket(
+          `${wsBaseUrl}/ws/admin/?token=${encodeURIComponent(token)}`
+        );
+
+        socket = currentSocket;
+
+        currentSocket.onopen = () => {
+          reconnectDelay = 1000;
+        };
+
+        currentSocket.onmessage = (event: MessageEvent): void => {
+          try {
+            const message: AdminWebSocketMessage = JSON.parse(event.data);
+            const data = message.data;
+
+            if (!data) return;
+
+            /* ---------- New Review ---------- */
+            if (message.type === "admin_new_review") {
+              if (!data.review_id) return;
+
+              const eventId = String(data.event_id || data.review_id);
+              const reviewId = String(data.review_id);
+
+              const notifications: ReviewNotification[] = JSON.parse(
+                localStorage.getItem("admin_review_notifications") || "[]"
+              );
+
+              const alreadyReceived = notifications.some(
+                (notification) =>
+                  String(notification.event_id) === eventId
+              );
+
+              if (!alreadyReceived) {
+                notifications.push({
+                  event_id: eventId,
+                  review_id: reviewId,
+                  created_at: new Date().toISOString(),
+                });
+
+                localStorage.setItem(
+                  "admin_review_notifications",
+                  JSON.stringify(notifications)
+                );
+              }
+
+              calculateReviewNotifications();
+
+              window.dispatchEvent(
+                new Event("admin_review_notifications_updated")
+              );
+
+              window.dispatchEvent(
+                new Event("admin_reviews_updated")
+              );
+            }
+
+            /* ---------- Review Counts ---------- */
+            if (message.type === "admin_review_counts_updated") {
+              localStorage.setItem(
+                "admin_reviews_counts",
+                JSON.stringify(data)
+              );
+
+              window.dispatchEvent(
+                new CustomEvent("admin_review_counts_updated", {
+                  detail: data,
+                })
+              );
+            }
+
+            /* ---------- Order Updated ---------- */
+            if (message.type === "admin_order_updated") {
+              const orderId = data.order_id || data.id;
+              const status = data.status;
+
+              if (!orderId || !status) return;
+
+              const normalizedStatus = String(status).toLowerCase();
+
+              const orders: Order[] = JSON.parse(
+                localStorage.getItem("admin_orders_cache") || "[]"
+              );
+
+              const existingIndex = orders.findIndex(
+                (order) => order.id === String(orderId)
+              );
+
+              if (existingIndex >= 0) {
+                orders[existingIndex] = {
+                  ...orders[existingIndex],
+                  status: normalizedStatus,
+                };
+              } else {
+                orders.push({
+                  id: String(orderId),
+                  status: normalizedStatus,
+                });
+              }
+
+              localStorage.setItem(
+                "admin_orders_cache",
+                JSON.stringify(orders)
+              );
+
+              const currentTab = getActiveOrdersTab();
+
+              if (currentTab === normalizedStatus) {
+                markOrderAsSeen(
+                  String(orderId),
+                  normalizedStatus
+                );
+              }
+
+              calculateOrderNotifications();
+
+              window.dispatchEvent(
+                new Event("admin_orders_updated")
+              );
+
+              window.dispatchEvent(
+                new Event("admin_order_status_received")
+              );
+            }
+
+            /* ---------- Revenue Analytics ---------- */
+            if (message.type === "admin_revenue_analytics_updated") {
+              window.dispatchEvent(
+                new CustomEvent("admin_revenue_analytics_updated", {
+                  detail: data,
+                })
+              );
+            }
+          } catch (error) {
+            console.error("Invalid admin WebSocket message:", error);
+          }
+        };
+
+        currentSocket.onclose = (event: CloseEvent): void => {
+          if (
+            manuallyClosed ||
+            event.code === 4401 ||
+            event.code === 4403
+          ) {
+            return;
+          }
+
+          reconnectTimer = window.setTimeout(() => {
+            reconnectTimer = undefined;
+            void connect();
+          }, reconnectDelay);
+
+          reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+        };
+
+        currentSocket.onerror = (): void => {
+          currentSocket.close();
+        };
+      } catch (error) {
+        console.error("Admin WebSocket connection failed:", error);
+
+        if (!manuallyClosed) {
+          reconnectTimer = window.setTimeout(() => {
+            reconnectTimer = undefined;
+            void connect();
+          }, reconnectDelay);
+
+          reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+        }
+      }
+    };
+
+    void connect();
+
+    return () => {
+      manuallyClosed = true;
+
+      if (reconnectTimer !== undefined) {
+        window.clearTimeout(reconnectTimer);
+      }
+
+      socket?.close();
+    };
+  }, [
+    user,
+    getAccessToken,
+    getActiveOrdersTab,
+    calculateReviewNotifications,
+    calculateOrderNotifications,
+  ]);
+
+  /* ---------------- Active Tab ---------------- */
+  const getActiveTabClass = (tabRoute: string): string => {
     if (tabRoute === "/admin-orders") {
       return location.pathname.startsWith("/admin-orders")
         ? "active-tab"
@@ -251,9 +541,7 @@ const AdminNavbar = () => {
     }
 
     if (tabRoute === "/") {
-      return location.pathname === "/"
-        ? "active-tab"
-        : "";
+      return location.pathname === "/" ? "active-tab" : "";
     }
 
     if (tabRoute === "/analytics") {
@@ -277,6 +565,7 @@ const AdminNavbar = () => {
     return "";
   };
 
+  /* ---------------- Render ---------------- */
   return (
     <nav className={`admin-navbar ${user ? "logged-in" : "logged-out"}`}>
       <div className="logo">
@@ -313,7 +602,7 @@ const AdminNavbar = () => {
                 "/admin-orders"
               )}`}
               onClick={() => {
-                markPendingOrdersAsSeen();
+                markOrdersAsSeen();
                 navigate("/admin-orders?tab=pending");
               }}
             >
@@ -322,9 +611,7 @@ const AdminNavbar = () => {
 
                 {orderNotifications > 0 && (
                   <span className="notification-badge">
-                    {orderNotifications > 9
-                      ? "9+"
-                      : orderNotifications}
+                    {orderNotifications > 9 ? "9+" : orderNotifications}
                   </span>
                 )}
               </div>
@@ -337,16 +624,13 @@ const AdminNavbar = () => {
               className={`tab review-tab ${getActiveTabClass(
                 "/admin-reviews"
               )}`}
-              onClick={markReviewsAsSeen}
             >
               <div className="icon-wrapper">
                 <MessageSquare size={18} />
 
                 {newReviewsCount > 0 && (
                   <span className="notification-badge">
-                    {newReviewsCount > 9
-                      ? "9+"
-                      : newReviewsCount}
+                    {newReviewsCount > 9 ? "9+" : newReviewsCount}
                   </span>
                 )}
               </div>
@@ -356,9 +640,7 @@ const AdminNavbar = () => {
 
             <NavLink
               to="/analytics"
-              className={`tab ${getActiveTabClass(
-                "/analytics"
-              )}`}
+              className={`tab ${getActiveTabClass("/analytics")}`}
             >
               <ChartNoAxesCombined size={18} />
               {t("adminNavbar.revenueAnalytics")}

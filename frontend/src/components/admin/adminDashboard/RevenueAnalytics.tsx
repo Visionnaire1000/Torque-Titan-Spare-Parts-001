@@ -364,7 +364,6 @@ export default function RevenueAnalytics() {
 
   const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
   const requestIdRef = useRef(0);
@@ -391,7 +390,6 @@ export default function RevenueAnalytics() {
 
   const fetchAnalytics = useCallback(
     async (
-      showRefreshIndicator = false,
       vehicleOverride: VehicleType | null = selectedVehicleType,
       categoryOverride: Category | null = selectedCategory
     ) => {
@@ -407,9 +405,7 @@ export default function RevenueAnalytics() {
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
-      if (showRefreshIndicator) {
-        setRefreshing(true);
-      } else if (!hasAnalyticsRef.current) {
+      if (!hasAnalyticsRef.current) {
         setLoading(true);
       }
 
@@ -538,7 +534,6 @@ export default function RevenueAnalytics() {
       } finally {
         if (requestId === requestIdRef.current) {
           setLoading(false);
-          setRefreshing(false);
         }
       }
     },
@@ -554,6 +549,24 @@ export default function RevenueAnalytics() {
 
   useEffect(() => {
     void fetchAnalytics();
+  }, [fetchAnalytics]);
+
+  useEffect(() => {
+    const handleRevenueAnalyticsUpdated = () => {
+      void fetchAnalytics();
+    };
+
+    window.addEventListener(
+      "admin_revenue_analytics_updated",
+      handleRevenueAnalyticsUpdated
+    );
+
+    return () => {
+      window.removeEventListener(
+        "admin_revenue_analytics_updated",
+        handleRevenueAnalyticsUpdated
+      );
+    };
   }, [fetchAnalytics]);
 
   const displayedVehicleType = displayedSelection.vehicleType;
@@ -693,7 +706,7 @@ export default function RevenueAnalytics() {
   return (
     <div className="mt-[90px] min-h-screen bg-gray-50 p-4 sm:p-6">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mb-6">
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-blue-100 p-3">
               <BarChart3 size={26} className="text-blue-700" />
@@ -707,21 +720,6 @@ export default function RevenueAnalytics() {
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => void fetchAnalytics(true)}
-            disabled={refreshing}
-            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw
-              size={17}
-              className={refreshing ? "animate-spin" : ""}
-            />
-            {refreshing
-              ? t("revenueAnalytics.refreshing")
-              : t("revenueAnalytics.refresh")}
-          </button>
         </div>
 
         {analytics && (

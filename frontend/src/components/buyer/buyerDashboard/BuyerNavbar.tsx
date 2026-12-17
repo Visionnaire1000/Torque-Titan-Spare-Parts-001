@@ -10,7 +10,6 @@ import config from "../../../config";
 import LanguageSelector from "./LanguageSelector";
 import "../../../styles/buyer/buyerNavbar.css";
 
-
 interface SelectedCategory {
   tyres: string;
   rims: string;
@@ -28,8 +27,12 @@ interface Order {
   status: string;
 }
 
-interface Review {
-  id: string;
+interface ReviewReactionNotification {
+  type: "review_reaction_notification";
+  notification_id: string;
+  review_id: string;
+  reaction: "like" | "dislike";
+  message: string;
 }
 
 interface GroupedOrders {
@@ -46,15 +49,16 @@ interface SeenOrderIds {
 
 const BuyerNavbar = () => {
   const { t } = useTranslation();
-  const { user, logout, authFetch } = useAuth();
-  const { items } = useCart();
+  const { user, logout, getAccessToken } = useAuth();
+  const { itemCount } = useCart();
 
   const navigate = useNavigate();
   const location = useLocation();
 
   const [showDropdown, setShowDropdown] = useState<boolean>(false);
   const [ordersCount, setOrdersCount] = useState<number>(0);
-  const [newReviewsCount, setNewReviewsCount] = useState<number>(0);
+  const [reactionNotificationsCount, setReactionNotificationsCount] =
+    useState<number>(0);
 
   const [openDropdown, setOpenDropdown] =
     useState<keyof SelectedCategory | null>(null);
@@ -80,6 +84,126 @@ const BuyerNavbar = () => {
     { label: "batteries", path: "batteries" },
     { label: "filters", path: "filters" },
   ];
+
+  const calculateNotifications = (): void => {
+    try {
+      const seenOrderIds: Partial<SeenOrderIds> = JSON.parse(
+        localStorage.getItem("buyer_seen_order_ids") || "{}"
+      );
+
+      const orders: Order[] = JSON.parse(
+        localStorage.getItem("buyer_orders_cache") || "[]"
+      );
+
+      const activeTab = localStorage.getItem(
+        "buyer_active_orders_tab"
+      );
+
+      const groupedOrders = orders.reduce<GroupedOrders>(
+        (acc, order) => {
+          const status = order.status.toLowerCase();
+
+          if (!acc[status]) {
+            acc[status] = [];
+          }
+
+          acc[status].push(order);
+
+          return acc;
+        },
+        {}
+      );
+
+      const tabsToCount = ["shipped", "delivered"];
+      let total = 0;
+
+      tabsToCount.forEach((tab) => {
+        if (activeTab === tab) {
+          return;
+        }
+
+        const allOrders = groupedOrders[tab] || [];
+        const seenIds = new Set(seenOrderIds[tab] || []);
+
+        total += allOrders.filter(
+          (order) => !seenIds.has(order.id)
+        ).length;
+      });
+
+      setOrdersCount(total);
+    } catch (err) {
+      console.error("Failed to calculate order notifications:", err);
+    }
+  };
+
+  const markPendingAsSeen = (): void => {
+    try {
+      const orders: Order[] = JSON.parse(
+        localStorage.getItem("buyer_orders_cache") || "[]"
+      );
+
+      const groupedOrders = orders.reduce<GroupedOrders>(
+        (acc, order) => {
+          const status = order.status.toLowerCase();
+
+          if (!acc[status]) {
+            acc[status] = [];
+          }
+
+          acc[status].push(order);
+
+          return acc;
+        },
+        {}
+      );
+
+      const seenOrderIds: SeenOrderIds = JSON.parse(
+        localStorage.getItem("buyer_seen_order_ids") ||
+          JSON.stringify({
+            pending: [],
+            shipped: [],
+            delivered: [],
+            cancelled: [],
+          })
+      );
+
+      seenOrderIds.pending = (groupedOrders.pending || []).map(
+        (order) => order.id
+      );
+
+      localStorage.setItem(
+        "buyer_seen_order_ids",
+        JSON.stringify(seenOrderIds)
+      );
+
+      calculateNotifications();
+    } catch (err) {
+      console.error("Failed to mark pending orders as seen:", err);
+    }
+  };
+
+  const calculateReviewNotifications = (): void => {
+    try {
+      const notifications: ReviewReactionNotification[] = JSON.parse(
+        localStorage.getItem("buyer_review_reaction_notifications") || "[]"
+      );
+
+      const seen: string[] = JSON.parse(
+        localStorage.getItem("buyer_seen_review_reaction_notifications") || "[]"
+      );
+
+      const seenSet = new Set(seen);
+
+      const unseen = notifications.filter(
+        (notification) =>
+          !seenSet.has(notification.notification_id)
+      ).length;
+
+      setReactionNotificationsCount(unseen);
+    } catch (err) {
+      console.error("Failed to calculate review notifications:", err);
+    }
+  };
 
   useEffect(() => {
     const pathSegment = location.pathname.slice(1);
@@ -146,165 +270,21 @@ const BuyerNavbar = () => {
     setOpenDropdown(null);
   };
 
-  const calculateNotifications = (): void => {
-    const seenOrderIds: Partial<SeenOrderIds> = JSON.parse(
-      localStorage.getItem("buyer_seen_order_ids") || "{}"
-    );
-
-    const orders: Order[] = JSON.parse(
-      localStorage.getItem("buyer_orders_cache") || "[]"
-    );
-
-    const groupedOrders = orders.reduce<GroupedOrders>(
-      (acc, order) => {
-        const status = order.status.toLowerCase();
-
-        if (!acc[status]) {
-          acc[status] = [];
-        }
-
-        acc[status].push(order);
-        return acc;
-      },
-      {}
-    );
-
-    const tabsToCount = ["shipped", "delivered"];
-    let total = 0;
-
-    tabsToCount.forEach((tab) => {
-      const allOrders = groupedOrders[tab] || [];
-      const seenIds = new Set(seenOrderIds[tab] || []);
-
-      total += allOrders.filter(
-        (order) => !seenIds.has(order.id)
-      ).length;
-    });
-
-    setOrdersCount(total);
-  };
-
-  const markPendingAsSeen = (): void => {
-    const orders: Order[] = JSON.parse(
-      localStorage.getItem("buyer_orders_cache") || "[]"
-    );
-
-    const groupedOrders = orders.reduce<GroupedOrders>(
-      (acc, order) => {
-        const status = order.status.toLowerCase();
-
-        if (!acc[status]) {
-          acc[status] = [];
-        }
-
-        acc[status].push(order);
-        return acc;
-      },
-      {}
-    );
-
-    const seenOrderIds: SeenOrderIds = JSON.parse(
-      localStorage.getItem("buyer_seen_order_ids") ||
-        JSON.stringify({
-          pending: [],
-          shipped: [],
-          delivered: [],
-          cancelled: [],
-        })
-    );
-
-    seenOrderIds.pending = (groupedOrders.pending || []).map(
-      (order) => order.id
-    );
-
-    localStorage.setItem(
-      "buyer_seen_order_ids",
-      JSON.stringify(seenOrderIds)
-    );
-
-    calculateNotifications();
-  };
-
-  const calculateReviewNotifications = (
-    data: Review[] | null = null
-  ): void => {
-    const reviews: Review[] =
-      data ??
-      JSON.parse(
-        localStorage.getItem("buyer_reviews_cache") || "[]"
-      );
-
-    const seen: string[] = JSON.parse(
-      localStorage.getItem("buyer_seen_review_ids") || "[]"
-    );
-
-    const seenSet = new Set(seen);
-
-    const unseen = reviews.filter(
-      (review) => !seenSet.has(review.id)
-    ).length;
-
-    setNewReviewsCount(unseen);
-  };
-
-  const fetchReviewNotifications = async (): Promise<void> => {
-    if (!user) {
-      setNewReviewsCount(0);
-      return;
-    }
-
-    try {
-      const res = await authFetch(
-        `${config.API_BASE_URL}/buyer-reviews/`
-      );
-
-      if (!res.ok) {
-        throw new Error(
-          `Failed to fetch reviews: ${res.status}`
-        );
-      }
-
-      const data: Review[] = await res.json();
-
-      localStorage.setItem(
-        "buyer_reviews_cache",
-        JSON.stringify(data)
-      );
-
-      calculateReviewNotifications(data);
-    } catch (err) {
-      console.error("Failed to fetch buyer reviews:", err);
-    }
-  };
-
-  const markReviewsAsSeen = (): void => {
-    const reviews: Review[] = JSON.parse(
-      localStorage.getItem("buyer_reviews_cache") || "[]"
-    );
-
-    const allIds = reviews.map((review) => review.id);
-
-    localStorage.setItem(
-      "buyer_seen_review_ids",
-      JSON.stringify(allIds)
-    );
-
-    setNewReviewsCount(0);
-
-    window.dispatchEvent(new Event("buyer_reviews_updated"));
-  };
-
   useEffect(() => {
     if (!user) {
       setOrdersCount(0);
-      setNewReviewsCount(0);
+      setReactionNotificationsCount(0);
       return;
     }
 
     calculateNotifications();
-    fetchReviewNotifications();
+    calculateReviewNotifications();
 
     const handleOrdersUpdated = (): void => {
+      calculateNotifications();
+    };
+
+    const handleActiveTabUpdated = (): void => {
       calculateNotifications();
     };
 
@@ -313,20 +293,14 @@ const BuyerNavbar = () => {
     ): void => {
       if (
         e.key === "buyer_orders_cache" ||
-        e.key === "buyer_seen_order_ids"
+        e.key === "buyer_seen_order_ids" ||
+        e.key === "buyer_active_orders_tab"
       ) {
         calculateNotifications();
       }
     };
 
-    window.addEventListener(
-      "ordersUpdated",
-      handleOrdersUpdated as EventListener
-    );
-
-    window.addEventListener("storage", handleOrderStorageChange);
-
-    const handleReviewsUpdated = (): void => {
+    const handleReviewNotificationsUpdated = (): void => {
       calculateReviewNotifications();
     };
 
@@ -334,16 +308,31 @@ const BuyerNavbar = () => {
       e: StorageEvent
     ): void => {
       if (
-        e.key === "buyer_reviews_cache" ||
-        e.key === "buyer_seen_review_ids"
+        e.key === "buyer_review_reaction_notifications" ||
+        e.key === "buyer_seen_review_reaction_notifications"
       ) {
         calculateReviewNotifications();
       }
     };
 
     window.addEventListener(
-      "buyer_reviews_updated",
-      handleReviewsUpdated
+      "ordersUpdated",
+      handleOrdersUpdated
+    );
+
+    window.addEventListener(
+      "buyerActiveOrdersTabUpdated",
+      handleActiveTabUpdated
+    );
+
+    window.addEventListener(
+      "storage",
+      handleOrderStorageChange
+    );
+
+    window.addEventListener(
+      "buyer_review_reaction_notifications_updated",
+      handleReviewNotificationsUpdated
     );
 
     window.addEventListener(
@@ -351,17 +340,15 @@ const BuyerNavbar = () => {
       handleReviewStorageChange
     );
 
-    const interval = setInterval(
-      calculateNotifications,
-      30000
-    );
-
     return () => {
-      clearInterval(interval);
-
       window.removeEventListener(
         "ordersUpdated",
-        handleOrdersUpdated as EventListener
+        handleOrdersUpdated
+      );
+
+      window.removeEventListener(
+        "buyerActiveOrdersTabUpdated",
+        handleActiveTabUpdated
       );
 
       window.removeEventListener(
@@ -370,8 +357,8 @@ const BuyerNavbar = () => {
       );
 
       window.removeEventListener(
-        "buyer_reviews_updated",
-        handleReviewsUpdated
+        "buyer_review_reaction_notifications_updated",
+        handleReviewNotificationsUpdated
       );
 
       window.removeEventListener(
@@ -380,6 +367,219 @@ const BuyerNavbar = () => {
       );
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!user || user.role !== "buyer") {
+      return;
+    }
+
+    let manuallyClosed = false;
+    let reconnectTimer: number | null = null;
+    let reconnectDelay = 1000;
+    let socket: WebSocket | null = null;
+
+    const connect = async (): Promise<void> => {
+      if (manuallyClosed) {
+        return;
+      }
+
+      try {
+        const token = await getAccessToken();
+
+        if (!token || manuallyClosed) {
+          return;
+        }
+
+        const wsBaseUrl = config.API_BASE_URL
+          .replace(/^http/, "ws")
+          .replace(/\/+$/, "");
+
+        const currentSocket = new WebSocket(
+          `${wsBaseUrl}/ws/buyer/?token=${encodeURIComponent(token)}`
+        );
+
+        socket = currentSocket;
+
+        currentSocket.onopen = () => {
+          reconnectDelay = 1000;
+        };
+
+        currentSocket.onmessage = (event: MessageEvent) => {
+          try {
+            const data = JSON.parse(event.data);
+
+            if (
+              (data.type === "order_status_updated" ||
+                data.event === "order_status_updated") &&
+              data.order_id &&
+              data.status
+            ) {
+              const orderId = String(data.order_id);
+              const newStatus = String(data.status).toLowerCase();
+
+              const orders: Order[] = JSON.parse(
+                localStorage.getItem("buyer_orders_cache") || "[]"
+              );
+
+              const updatedOrders = orders.map((order) =>
+                order.id === orderId
+                  ? {
+                      ...order,
+                      status: newStatus,
+                    }
+                  : order
+              );
+
+              localStorage.setItem(
+                "buyer_orders_cache",
+                JSON.stringify(updatedOrders)
+              );
+
+              if (
+                newStatus === "shipped" ||
+                newStatus === "delivered"
+              ) {
+                const activeTab = localStorage.getItem(
+                  "buyer_active_orders_tab"
+                );
+
+                if (activeTab === newStatus) {
+                  const savedSeen: Partial<SeenOrderIds> = JSON.parse(
+                    localStorage.getItem("buyer_seen_order_ids") || "{}"
+                  );
+
+                  const seenIds = new Set(
+                    savedSeen[newStatus] || []
+                  );
+
+                  seenIds.add(orderId);
+
+                  const updatedSeen: SeenOrderIds = {
+                    pending: savedSeen.pending || [],
+                    shipped: savedSeen.shipped || [],
+                    delivered: savedSeen.delivered || [],
+                    cancelled: savedSeen.cancelled || [],
+                    ...savedSeen,
+                    [newStatus]: Array.from(seenIds),
+                  };
+
+                  localStorage.setItem(
+                    "buyer_seen_order_ids",
+                    JSON.stringify(updatedSeen)
+                  );
+                }
+              }
+
+              window.dispatchEvent(new Event("ordersUpdated"));
+
+              calculateNotifications();
+            }
+
+            if (
+              data.type === "review_reaction_notification" &&
+              data.notification_id &&
+              data.review_id &&
+              ["like", "dislike"].includes(data.reaction)
+            ) {
+              const notifications: ReviewReactionNotification[] =
+                JSON.parse(
+                  localStorage.getItem(
+                    "buyer_review_reaction_notifications"
+                  ) || "[]"
+                );
+
+              const alreadyExists = notifications.some(
+                (notification) =>
+                  notification.notification_id === data.notification_id
+              );
+
+              if (!alreadyExists) {
+                const notification: ReviewReactionNotification = {
+                  type: "review_reaction_notification",
+                  notification_id: data.notification_id,
+                  review_id: data.review_id,
+                  reaction: data.reaction,
+                  message:
+                    data.message ||
+                    "Someone reacted to your comment.",
+                };
+
+                notifications.push(notification);
+
+                localStorage.setItem(
+                  "buyer_review_reaction_notifications",
+                  JSON.stringify(notifications)
+                );
+
+                window.dispatchEvent(
+                  new Event(
+                    "buyer_review_reaction_notifications_updated"
+                  )
+                );
+
+                calculateReviewNotifications();
+              }
+            }
+          } catch (err) {
+            console.error(
+              "Invalid buyer WebSocket message:",
+              err
+            );
+          }
+        };
+
+        currentSocket.onclose = (event) => {
+          if (
+            manuallyClosed ||
+            event.code === 4401 ||
+            event.code === 4403
+          ) {
+            return;
+          }
+
+          reconnectTimer = window.setTimeout(() => {
+            reconnectTimer = null;
+            void connect();
+          }, reconnectDelay);
+
+          reconnectDelay = Math.min(
+            reconnectDelay * 2,
+            30000
+          );
+        };
+
+        currentSocket.onerror = () => {
+          currentSocket.close();
+        };
+      } catch (err) {
+        console.error("Buyer WebSocket connection failed:", err);
+
+        if (!manuallyClosed) {
+          reconnectTimer = window.setTimeout(() => {
+            reconnectTimer = null;
+            void connect();
+          }, reconnectDelay);
+
+          reconnectDelay = Math.min(
+            reconnectDelay * 2,
+            30000
+          );
+        }
+      }
+    };
+
+    void connect();
+
+    return () => {
+      manuallyClosed = true;
+
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+
+      socket?.close();
+    };
+  }, [user, getAccessToken]);
 
   return (
     <nav className={`buyer-navbar ${user ? "logged-in" : "logged-out"}`}>
@@ -457,15 +657,14 @@ const BuyerNavbar = () => {
               className={({ isActive }) =>
                 isActive ? "tab active-tab" : "tab"
               }
-              onClick={markReviewsAsSeen}
             >
               <div className="reviews-icon-wrapper">
                 <MessageSquare size={18} />
-                {newReviewsCount > 0 && (
-                 <span className="notification-badge">
-                    {newReviewsCount > 9
+                {reactionNotificationsCount > 0 && (
+                  <span className="notification-badge">
+                    {reactionNotificationsCount > 9
                       ? "9+"
-                      : newReviewsCount}
+                      : reactionNotificationsCount}
                   </span>
                 )}
               </div>
@@ -480,7 +679,6 @@ const BuyerNavbar = () => {
                 }}
               >
                 Logout
-          
               </button>
             )}
           </div>
@@ -582,7 +780,7 @@ const BuyerNavbar = () => {
       <div className="right-section">
         <Link to="/cart" className="cart" aria-label={t("buyerNavbar.cart")}>
           <ShoppingCart />
-          <span className="cart-count">{items.length}</span>
+          <span className="cart-count">{itemCount}</span>
         </Link>
 
         {!user && (
@@ -596,7 +794,8 @@ const BuyerNavbar = () => {
             {t("buyerNavbar.register")}
           </Link>
         )}
-      <LanguageSelector />
+
+        <LanguageSelector />
       </div>
     </nav>
   );

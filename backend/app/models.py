@@ -1390,6 +1390,11 @@ class SpareParts(models.Model):
         null=True,
         blank=True
     )
+    
+    is_deleted = models.BooleanField(
+        default=False,
+        db_index=True
+    )
 
     average_rating = models.FloatField(
         default=0.0
@@ -1886,6 +1891,7 @@ class Orders(models.Model):
         return f"Order {self.id}"
 
 
+
 # ------------------------------ ORDER ITEMS MODEL ------------------------------------
 class OrderItems(models.Model):
 
@@ -1903,7 +1909,9 @@ class OrderItems(models.Model):
 
     sparepart = models.ForeignKey(
         SpareParts,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="order_items"
     )
 
@@ -1927,7 +1935,6 @@ class OrderItems(models.Model):
     def clean(self):
 
         if self.quantity < 1:
-
             raise ValidationError(
                 "Order quantity must be at least 1"
             )
@@ -1992,7 +1999,13 @@ class OrderItems(models.Model):
 
     def __str__(self):
 
+        if self.sparepart:
+            return (
+                f"{self.sparepart.brand} "
+                f"x {self.quantity}"
+            )
+
         return (
-            f"{self.sparepart.brand} "
+            f"Deleted spare part "
             f"x {self.quantity}"
         )

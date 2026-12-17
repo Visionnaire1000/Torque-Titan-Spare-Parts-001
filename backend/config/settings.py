@@ -77,6 +77,9 @@ CSRF_TRUSTED_ORIGINS = [
 
 # -----------------------APPLICATIONS---------------------------------
 INSTALLED_APPS = [
+    # Third-party ASGI
+    "daphne",
+
     # Django built-in apps
     "django.contrib.admin",
     "django.contrib.auth",
@@ -86,6 +89,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
 
     # Third-party apps
+    "channels",
     "rest_framework",
     "rest_framework_simplejwt",
     "corsheaders",
@@ -317,6 +321,23 @@ CACHES = {
         },
         "KEY_PREFIX": "torque_titan",
         "TIMEOUT": 300,
+    },
+}
+
+
+# ----------------------- CHANNEL LAYERS -----------------------
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [
+                {
+                    "address": REDIS_URL,
+                    "socket_timeout": None,
+                    "socket_connect_timeout": 5,
+                }
+            ],
+        },
     },
 }
 

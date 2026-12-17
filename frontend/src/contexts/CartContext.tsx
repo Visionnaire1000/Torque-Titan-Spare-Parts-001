@@ -1,9 +1,8 @@
-import { createContext, useState, useContext, useEffect, useCallback, type ReactNode } from "react";
+import { createContext, useState, useContext, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { toast } from "react-toastify";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "./AuthContext";
 import config from "../config";
-
 
 export interface CartItem {
   id: string;
@@ -14,6 +13,7 @@ export interface CartItem {
   buying_price: number;
   image: string;
   quantity: number;
+  is_available: boolean;
 }
 
 export interface SparePart {
@@ -23,6 +23,7 @@ export interface SparePart {
   vehicle_type: string;
   buying_price: number;
   image: string;
+  is_available?: boolean;
 }
 
 interface BackendCartItem {
@@ -57,6 +58,12 @@ interface CartProviderProps {
   children: ReactNode;
 }
 
+interface CartWebSocketMessage {
+  type?: string;
+  event?: string;
+  sparepart_id?: string;
+}
+
 const CartContext = createContext<CartContextType | undefined>(
   undefined
 );
@@ -64,11 +71,13 @@ const CartContext = createContext<CartContextType | undefined>(
 const CartProvider = ({
   children,
 }: CartProviderProps): React.JSX.Element => {
-  const { user, authFetch } = useAuth();
+  const { user, authFetch, getAccessToken } = useAuth();
   const { t } = useTranslation();
 
   const [items, setItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+
+  const socketRef = useRef<WebSocket | null>(null);
 
   const translateCategory = (value: string): string => {
     const normalized = value.trim().toLowerCase();
@@ -111,6 +120,8 @@ const CartProvider = ({
       buying_price: cartItem.unit_price,
       image: cartItem.sparepart.image,
       quantity: cartItem.quantity,
+      is_available:
+        cartItem.sparepart.is_available !== false,
     }));
 
   const loadCart = useCallback(async (): Promise<void> => {
@@ -142,9 +153,11 @@ const CartProvider = ({
         return;
       }
 
-      setItems(
-        Array.isArray(data.items) ? mapCartItems(data.items) : []
-      );
+      const backendItems = Array.isArray(data.items)
+        ? data.items
+        : [];
+
+      setItems(mapCartItems(backendItems));
     } catch (error) {
       console.error("Failed to load cart:", error);
       toast.error(t("cart.loadFailed"));
@@ -157,12 +170,125 @@ const CartProvider = ({
     void loadCart();
   }, [loadCart]);
 
+  useEffect(() => {
+    if (!user) {
+      socketRef.current?.close();
+      socketRef.current = null;
+      return;
+    }
+
+    let disposed = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleReconnect = (): void => {
+      if (disposed || reconnectTimer) return;
+
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        void connect();
+      }, 3000);
+    };
+
+    const connect = async (): Promise<void> => {
+      if (disposed) return;
+
+      try {
+        const token = await getAccessToken();
+
+        if (disposed) return;
+
+        if (!token) {
+          scheduleReconnect();
+          return;
+        }
+
+        const wsBaseUrl = config.API_BASE_URL
+          .replace(/^http/, "ws")
+          .replace(/\/+$/, "");
+
+        const socket = new WebSocket(
+          `${wsBaseUrl}/ws/buyer/?token=${encodeURIComponent(token)}`
+        );
+
+        socketRef.current = socket;
+
+        socket.onmessage = (event: MessageEvent) => {
+          try {
+            const data = JSON.parse(
+              event.data
+            ) as CartWebSocketMessage;
+
+            const eventType = data.type ?? data.event;
+
+            if (
+              eventType === "cart_item_unavailable" &&
+              data.sparepart_id
+            ) {
+              const sparepartId = data.sparepart_id;
+
+              setItems((previousItems) =>
+                previousItems.map((item) =>
+                  item.sparepart_id === sparepartId
+                    ? { ...item, is_available: false }
+                    : item
+                )
+              );
+            }
+          } catch (error) {
+            console.error(
+              "Failed to process cart WebSocket message:",
+              error
+            );
+          }
+        };
+
+        socket.onclose = () => {
+          if (
+            !disposed &&
+            socketRef.current === socket
+          ) {
+            socketRef.current = null;
+            scheduleReconnect();
+          }
+        };
+
+        socket.onerror = () => {
+          socket.close();
+        };
+      } catch (error) {
+        console.error(
+          "Failed to connect to cart WebSocket:",
+          error
+        );
+
+        scheduleReconnect();
+      }
+    };
+
+    void connect();
+
+    return () => {
+      disposed = true;
+
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+      }
+
+      socketRef.current?.close();
+      socketRef.current = null;
+    };
+  }, [user, getAccessToken]);
+
   const addItem = async (
     item: SparePart,
     qty: number = 1
   ): Promise<void> => {
     if (!user) {
       toast.error(t("cart.loginRequired"));
+      return;
+    }
+
+    if (item.is_available === false) {
       return;
     }
 
@@ -269,6 +395,14 @@ const CartProvider = ({
     quantity: number
   ): Promise<void> => {
     if (!user) return;
+
+    const existingItem = items.find(
+      (item) => item.id === id
+    );
+
+    if (existingItem?.is_available === false) {
+      return;
+    }
 
     if (!Number.isInteger(quantity) || quantity < 1) {
       await removeItem(id);
@@ -398,12 +532,16 @@ const CartProvider = ({
     }
   };
 
-  const total = items.reduce(
+  const availableItems = items.filter(
+    (item) => item.is_available
+  );
+
+  const total = availableItems.reduce(
     (sum, item) => sum + item.buying_price * item.quantity,
     0
   );
 
-  const itemCount = items.reduce(
+  const itemCount = availableItems.reduce(
     (sum, item) => sum + item.quantity,
     0
   );

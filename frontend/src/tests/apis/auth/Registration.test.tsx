@@ -1,15 +1,26 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import Registration from "../../../components/shared/auth/Registration";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
+import Registration from "../../../components/shared/auth/Registration";
 
-/* ---------------- MOCKS ---------------- */
-
-// router navigation
-const navigateMock = vi.fn();
+const {
+  navigateMock,
+  sendOtpMock,
+  verifyOtpMock,
+  resendOtpMock,
+  googleOauthMock,
+} = vi.hoisted(() => ({
+  navigateMock: vi.fn(),
+  sendOtpMock: vi.fn(),
+  verifyOtpMock: vi.fn(),
+  resendOtpMock: vi.fn(),
+  googleOauthMock: vi.fn(),
+}));
 
 vi.mock("react-router-dom", async () => {
-  const actual = await vi.importActual("react-router-dom");
+  const actual = await vi.importActual<typeof import("react-router-dom")>(
+    "react-router-dom"
+  );
 
   return {
     ...actual,
@@ -17,33 +28,55 @@ vi.mock("react-router-dom", async () => {
   };
 });
 
-// auth context
-const sendOtpMock = vi.fn();
-const verifyOtpMock = vi.fn();
-const resendOtpMock = vi.fn();
-
 vi.mock("../../../contexts/AuthContext", () => ({
   useAuth: () => ({
     sendRegistrationOtp: sendOtpMock,
     verifyRegistrationOtp: verifyOtpMock,
-    resendRegistrationOtp: resendOtpMock,
-    otpSent: true,
+    resendOtp: resendOtpMock,
+    GoogleOauth: googleOauthMock,
+    user: null,
+    isAuthenticated: false,
+    otpSent: false,
     otpCountdown: 0,
     resendLoading: false,
   }),
 }));
 
-/* ---------------- SETUP ---------------- */
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) => {
+      const translations: Record<string, string> = {
+        "auth.registration.title": "Create Account",
+        "auth.registration.emailPlaceholder": "Email address",
+        "auth.registration.passwordPlaceholder": "Password",
+        "auth.registration.register": "Register",
+        "auth.registration.sendingOtp": "Sending OTP...",
+        "auth.registration.otpSentTo": "An OTP has been sent to",
+        "auth.registration.otpPlaceholder": "Enter OTP",
+        "auth.registration.resendOtp": "Resend OTP",
+        "auth.registration.resendingOtp": "Resending OTP...",
+        "auth.registration.verifyOtp": "Verify OTP",
+        "auth.registration.verifying": "Verifying...",
+        "auth.registration.alreadyHaveAccount": "Already have an account?",
+        "auth.registration.login": "Login",
+        "auth.errors.invalidEmail": "Enter a valid email address",
+        "auth.errors.invalidPassword":
+          "Password must contain at least 8 characters, one uppercase letter, one number and one special character",
+        "auth.login.showPassword": "Show password",
+        "auth.login.hidePassword": "Hide password",
+        "auth.common.or": "OR",
+        "auth.common.continueWithGoogle": "Continue with Google",
+        "auth.common.googleLoading": "Loading...",
+      };
 
-beforeEach(() => {
-  vi.clearAllMocks();
+      if (key === "auth.registration.resendCountdown") {
+        return `Resend available in ${options?.seconds} seconds`;
+      }
 
-  sendOtpMock.mockResolvedValue(true);
-  verifyOtpMock.mockResolvedValue(true);
-  resendOtpMock.mockResolvedValue(true);
-});
-
-/* ---------------- HELPERS ---------------- */
+      return translations[key] ?? key;
+    },
+  }),
+}));
 
 const renderComponent = () =>
   render(
@@ -52,71 +85,116 @@ const renderComponent = () =>
     </MemoryRouter>
   );
 
-const completeStepOne = async () => {
-  fireEvent.change(screen.getByPlaceholderText(/Email address/i), {
+const enterValidRegistrationDetails = () => {
+  fireEvent.change(screen.getByPlaceholderText("Email address"), {
     target: { value: "test@gmail.com" },
   });
 
-  fireEvent.change(screen.getByPlaceholderText(/Password/i), {
+  fireEvent.change(screen.getByPlaceholderText("Password"), {
     target: { value: "Password@1" },
-  });
-
-  fireEvent.click(screen.getByText(/Register/i));
-
-  await waitFor(() => {
-    expect(sendOtpMock).toHaveBeenCalledWith(
-      "test@gmail.com",
-      "Password@1"
-    );
   });
 };
 
-/* ---------------- TESTS ---------------- */
+beforeEach(() => {
+  vi.clearAllMocks();
+
+  sendOtpMock.mockResolvedValue(true);
+  verifyOtpMock.mockResolvedValue(true);
+  resendOtpMock.mockResolvedValue(true);
+  googleOauthMock.mockResolvedValue(true);
+
+  vi.stubGlobal("scrollTo", vi.fn());
+
+  Object.defineProperty(window, "scrollTo", {
+    configurable: true,
+    writable: true,
+    value: vi.fn(),
+  });
+
+  vi.stubGlobal("console", {
+    ...console,
+    error: vi.fn(),
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("Registration Component", () => {
   it("renders step 1 form", () => {
     renderComponent();
 
-    expect(screen.getByText(/Create Account/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Create Account" })
+    ).toBeInTheDocument();
 
     expect(
-      screen.getByPlaceholderText(/Email address/i)
+      screen.getByPlaceholderText("Email address")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByPlaceholderText("Password")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", { name: "Register" })
     ).toBeInTheDocument();
   });
 
   it("validates email format", async () => {
     renderComponent();
 
-    fireEvent.change(screen.getByPlaceholderText(/Email address/i), {
+    fireEvent.change(screen.getByPlaceholderText("Email address"), {
       target: { value: "invalidemail" },
     });
 
     expect(
-      await screen.findByText(/Enter a valid email address/i)
+      await screen.findByText("Enter a valid email address")
     ).toBeInTheDocument();
+
+    expect(sendOtpMock).not.toHaveBeenCalled();
   });
 
   it("validates password rules", async () => {
     renderComponent();
 
-    fireEvent.change(screen.getByPlaceholderText(/Password/i), {
+    fireEvent.change(screen.getByPlaceholderText("Password"), {
       target: { value: "123" },
     });
 
     expect(
-      await screen.findByText(/Password must be at least 8 characters/i)
+      await screen.findByText(
+        /Password must contain at least 8 characters/i
+      )
     ).toBeInTheDocument();
+
+    expect(sendOtpMock).not.toHaveBeenCalled();
   });
 
   it("sends OTP and moves to step 2", async () => {
     renderComponent();
 
-    await completeStepOne();
+    enterValidRegistrationDetails();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Register" })
+    );
 
     await waitFor(() => {
-      expect(
-        screen.getByPlaceholderText(/Enter OTP/i)
-      ).toBeInTheDocument();
+      expect(sendOtpMock).toHaveBeenCalledTimes(1);
+      expect(sendOtpMock).toHaveBeenCalledWith(
+        "test@gmail.com",
+        "Password@1"
+      );
     });
+
+    expect(
+      await screen.findByPlaceholderText("Enter OTP")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("test@gmail.com")
+    ).toBeInTheDocument();
   });
 });
