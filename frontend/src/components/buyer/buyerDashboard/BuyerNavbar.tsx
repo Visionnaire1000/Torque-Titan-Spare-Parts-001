@@ -585,7 +585,7 @@ const BuyerNavbar = () => {
     <nav className={`buyer-navbar ${user ? "logged-in" : "logged-out"}`}>
       <div className="logo">
         <img
-          src="https://i.imgur.com/wVCDyd7.png"
+          src="/logo.png"   //"https://i.imgur.com/wVCDyd7.png"
           alt="Torque Titan logo"
         />
       </div>
