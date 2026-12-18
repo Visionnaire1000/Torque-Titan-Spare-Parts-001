@@ -6,6 +6,7 @@ from django.db import transaction
 
 from app.models import (
     Users,
+    SpareParts,
 )
 
 from utils.tasks import send_admin_credentials_email_task
