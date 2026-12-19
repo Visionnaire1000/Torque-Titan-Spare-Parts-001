@@ -277,10 +277,9 @@ const BuyerHomepage = () => {
     }
 
     const interval = window.setInterval(() => {
-      setCarouselIndex(
-        (previous) =>
-          (previous + cardsPerView) % carouselItems.length
-      );
+      setCarouselIndex((previous) => {
+        return (previous + cardsPerView) % carouselItems.length;
+      });
     }, 4000);
 
     return () => window.clearInterval(interval);
@@ -289,11 +288,12 @@ const BuyerHomepage = () => {
   const handlePreviousCarousel = (): void => {
     if (carouselItems.length <= cardsPerView) return;
 
-    setCarouselIndex(
-      (previous) =>
+    setCarouselIndex((previous) => {
+      return (
         (previous - cardsPerView + carouselItems.length) %
         carouselItems.length
-    );
+      );
+    });
   };
 
   const handleAddToCart = (
