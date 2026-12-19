@@ -7,7 +7,6 @@ import { useCart } from "../../contexts/CartContext";
 import config from "../../config";
 import Footer from "../shared/layout/Footer";
 
-
 interface SparePart {
   id: string;
   image: string;
@@ -53,6 +52,8 @@ const BuyerHomepage = () => {
   const [error, setError] = useState<string | null>(null);
   const [carouselIndex, setCarouselIndex] = useState(0);
 
+  const carouselRef = useRef<HTMLDivElement>(null);
+
   const isRestoringRef = useRef(hasRestoreState);
   const restoreScrollYRef = useRef<number | null>(
     typeof restoreState?.restoreScrollY === "number"
@@ -75,34 +76,34 @@ const BuyerHomepage = () => {
         )
       : [];
 
-const translateCategory = (value: string): string => {
-  const normalized = value.trim().toLowerCase();
+  const translateCategory = (value: string): string => {
+    const normalized = value.trim().toLowerCase();
 
-  const categoryAliases: Record<string, string> = {
-    tyre: "tyre",
-    tyres: "tyre",
-    rim: "rim",
-    rims: "rim",
-    battery: "battery",
-    batteries: "battery",
-    filter: "filter",
-    filters: "filter",
-    "oil filter": "filter",
-    "oil filters": "filter",
-    sedan: "sedan",
-    saloon: "sedan",
-    suv: "suv",
-    truck: "truck",
-    lorry: "truck",
-    bus: "bus",
+    const categoryAliases: Record<string, string> = {
+      tyre: "tyre",
+      tyres: "tyre",
+      rim: "rim",
+      rims: "rim",
+      battery: "battery",
+      batteries: "battery",
+      filter: "filter",
+      filters: "filter",
+      "oil filter": "filter",
+      "oil filters": "filter",
+      sedan: "sedan",
+      saloon: "sedan",
+      suv: "suv",
+      truck: "truck",
+      lorry: "truck",
+      bus: "bus",
+    };
+
+    const key = categoryAliases[normalized] ?? normalized;
+    const translationKey = `productCategories.${key}`;
+    const translated = t(translationKey);
+
+    return translated === translationKey ? value : translated;
   };
-
-  const key = categoryAliases[normalized] ?? normalized;
-  const translationKey = `productCategories.${key}`;
-  const translated = t(translationKey);
-
-  return translated === translationKey ? value : translated;
-};
 
   const getProductLabel = (item: SparePart): string => {
     const category = translateCategory(item.category);
@@ -144,6 +145,7 @@ const translateCategory = (value: string): string => {
     fetchSpareParts();
   }, []);
 
+  // Restore the previous page scroll position.
   useEffect(() => {
     if (loading || restoreScrollYRef.current === null) {
       return;
@@ -220,6 +222,7 @@ const translateCategory = (value: string): string => {
           if (fallbackTimer !== undefined) {
             window.clearTimeout(fallbackTimer);
           }
+
           restoreScroll();
         }
       };
@@ -228,6 +231,7 @@ const translateCategory = (value: string): string => {
         image.addEventListener("load", handleImageLoad, {
           once: true,
         });
+
         image.addEventListener("error", handleImageLoad, {
           once: true,
         });
@@ -254,20 +258,35 @@ const translateCategory = (value: string): string => {
     };
   }, [loading]);
 
+  // Automatically rotate the carousel.
   useEffect(() => {
-    if (carouselItems.length < 8) {
+    if (carouselItems.length <= 4) {
       return;
     }
 
     const interval = window.setInterval(() => {
-      setCarouselIndex((previous) => (previous + 4) % 8);
+      setCarouselIndex(
+        (previous) =>
+          (previous + 4) % carouselItems.length
+      );
     }, 4000);
 
     return () => window.clearInterval(interval);
   }, [carouselItems.length]);
 
+  // Synchronize mobile scrolling whenever the displayed products change.
+  useEffect(() => {
+    if (!carouselRef.current) return;
+
+    carouselRef.current.scrollTo({
+      left: 0,
+      behavior: "smooth",
+    });
+  }, [carouselIndex]);
+
+  // Navigate to the previous four products.
   const handlePreviousCarousel = (): void => {
-    if (carouselItems.length === 0) return;
+    if (carouselItems.length <= 4) return;
 
     setCarouselIndex(
       (previous) =>
@@ -323,6 +342,7 @@ const translateCategory = (value: string): string => {
   return (
     <>
       <div className="px-[10px] pb-[70px] pt-24 font-['Segoe_UI',Tahoma,Geneva,Verdana,sans-serif] sm:px-[15px] max-[480px]:mt-[50px] lg:px-5 max-[770px]:mt-[50px]">
+
         <h2 className="mb-2 mt-2 flex items-center text-[1.2rem] font-semibold text-red-600 sm:text-[1.5rem] lg:text-[1.8rem]">
           <span className="mr-[6px] inline-block animate-fire align-middle">
             <Flame size={24} color="red" />
@@ -331,25 +351,38 @@ const translateCategory = (value: string): string => {
         </h2>
 
         <div className="relative mb-12">
+
           {!loading && carouselItems.length > 4 && (
             <button
               type="button"
               onClick={handlePreviousCarousel}
               aria-label={t("buyerHomepage.previousDeals")}
-              className="absolute left-0 top-1/2 z-20 ml-[-10px] flex h-9 w-9 -translate-y-1/2 items-center
-                         justify-center rounded-full bg-white shadow-md transition-all duration-200 cursor-pointer 
-                         hover:scale-105 hover:bg-gray-100 md:h-10 md:w-10"
+              className="absolute left-0 top-1/2 z-20 ml-[-10px] flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white shadow-md transition-all duration-200 hover:scale-105 hover:bg-gray-100 md:h-10 md:w-10"
             >
               <ArrowLeft size={19} strokeWidth={2} />
             </button>
           )}
 
-          <div className="flex gap-1 overflow-x-auto scroll-smooth px-10 md:gap-[15px] md:overflow-hidden">
+          <div
+            ref={carouselRef}
+            className="
+              flex gap-2 overflow-x-auto scroll-smooth px-10 pb-3
+              snap-x snap-mandatory
+              touch-pan-x
+              [-webkit-overflow-scrolling:touch]
+              [scrollbar-width:none]
+              [&::-webkit-scrollbar]:hidden
+              sm:gap-3
+              md:gap-[15px]
+              md:overflow-hidden
+              md:pb-0
+            "
+          >
             {loading ? (
               Array.from({ length: 4 }).map((_, index) => (
                 <div
                   key={index}
-                  className="basis-[47%] flex-none md:flex-1"
+                  className="basis-[75%] flex-none snap-start sm:basis-[45%] md:basis-0 md:flex-1"
                 >
                   <SkeletonCard />
                 </div>
@@ -362,9 +395,15 @@ const translateCategory = (value: string): string => {
                   onClick={(event) =>
                     handleItemClick(event, item.id)
                   }
-                  className="basis-[50%] flex-none text-inherit no-underline md:basis-[45%] lg:flex-1"
+                  className="
+                    min-w-0 flex-none basis-[75%]
+                    snap-start text-inherit no-underline
+                    sm:basis-[45%]
+                    md:basis-0 md:flex-1
+                  "
                 >
                   <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.15)] sm:p-3">
+
                     <img
                       src={item.image}
                       alt={getProductLabel(item)}
@@ -377,6 +416,7 @@ const translateCategory = (value: string): string => {
 
                     <p className="mb-[10px] text-base font-bold text-[rgb(255,0,0)] sm:text-lg">
                       KES {item.buying_price.toLocaleString()}
+
                       {item.discount_percentage > 0 && (
                         <span className="ml-[5px] text-xs text-[rgba(228,26,19,0.67)]">
                           (-{item.discount_percentage.toFixed(0)}%)
@@ -393,6 +433,7 @@ const translateCategory = (value: string): string => {
                     >
                       {t("common.addToCart")}
                     </button>
+
                   </div>
                 </Link>
               ))
@@ -424,6 +465,7 @@ const translateCategory = (value: string): string => {
                 className="text-inherit no-underline"
               >
                 <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.15)] sm:p-3">
+
                   <img
                     src={item.image}
                     alt={getProductLabel(item)}
@@ -436,6 +478,7 @@ const translateCategory = (value: string): string => {
 
                   <p className="mb-2 text-lg font-semibold text-red-600">
                     KES {item.buying_price.toLocaleString()}
+
                     {item.discount_percentage > 0 && (
                       <span className="ml-[5px] text-sm text-[#e41a139b]">
                         (-{item.discount_percentage.toFixed(0)}%)
@@ -452,6 +495,7 @@ const translateCategory = (value: string): string => {
                   >
                     {t("common.addToCart")}
                   </button>
+
                 </div>
               </Link>
             ))
