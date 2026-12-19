@@ -1,5 +1,7 @@
+
 import { FaInstagram, FaFacebook } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 
 const Footer = () => {
   const { t } = useTranslation();
@@ -78,21 +80,33 @@ const Footer = () => {
 
         {/* Policies and Information */}
         <div>
-          <p className="cursor-pointer hover:text-[rgb(0,255,80)]">
+          <Link
+            to="/privacy-policy"
+            className="block cursor-pointer hover:text-[rgb(0,255,80)]"
+          >
             {t("footer.privacyPolicy")}
-          </p>
+          </Link>
 
-          <p className="cursor-pointer hover:text-[rgb(0,255,80)]">
-            {t("footer.aboutUs")}
-          </p>
-
-          <p className="cursor-pointer hover:text-[rgb(0,255,80)]">
-            {t("footer.cookies")}
-          </p>
-
-          <p className="cursor-pointer hover:text-[rgb(0,255,80)]">
+          <Link
+            to="/terms"
+            className="block cursor-pointer hover:text-[rgb(0,255,80)]"
+          >
             {t("footer.termsOfService")}
-          </p>
+          </Link>
+
+          <Link
+            to="/about"
+            className="block cursor-pointer hover:text-[rgb(0,255,80)]"
+          >
+            {t("footer.aboutUs")}
+          </Link>
+
+          <Link
+            to="/cookie-policy"
+            className="block cursor-pointer hover:text-[rgb(0,255,80)]"
+          >
+            {t("footer.cookies")}
+          </Link>
         </div>
       </div>
 

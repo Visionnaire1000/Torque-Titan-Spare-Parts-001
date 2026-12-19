@@ -26,7 +26,7 @@ import BuyerOrders from "./components/buyer/buyerDashboard/BuyerOrders";
 import BuyerReviews from "./components/buyer/buyerDashboard/BuyerReviews";
 import Checkout from "./components/buyer/checkout/Checkout";
 import PaymentSuccess from "./components/buyer/checkout/PaymentSuccess"; 
-import PaymentCancel from "./components/buyer/checkout/PaymentCancel"; 
+import PaymentCancel from "./components/buyer/checkout/PaymentCancel";  
 
 // pages(admin)
 import AdminReviews from "./components/admin/adminDashboard/AdminReviews";
@@ -53,6 +53,13 @@ import SUVFilters from "./components/buyer/categories/filters/SUVFilters";
 import TruckFilters from "./components/buyer/categories/filters/TruckFilters";
 import BusFilters from "./components/buyer/categories/filters/BusFilters";  
 
+//footer
+import PrivacyPolicy from "./components/shared/PrivacyPolicy";
+import About from "./components/shared/About";
+import Terms from "./components/shared/Terms";
+import CookiePolicy from "./components/shared/CookiePolicy";
+
+
 
 function App() {
   return (
@@ -65,7 +72,7 @@ function App() {
                 <Route path="/register" element={<Registration />} /> 
                 <Route path="/login" element={<Login />} /> 
                 <Route path="/forgot-password" element={<ForgotPassword />} /> 
-                <Route path="/" element={<Homepage />} /> ,
+                <Route path="/" element={<Homepage />} />
                  <Route 
                   path="/account-management" 
                   element={
@@ -177,6 +184,10 @@ function App() {
                     </RoleProtectedRoutes>
                   } 
               />
+             <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+             <Route path="/about" element={<About />} />
+             <Route path="/terms" element={<Terms />} />
+             <Route path="/cookie-policy" element={<CookiePolicy />} />
              </Routes>
             </main>
            </div>
