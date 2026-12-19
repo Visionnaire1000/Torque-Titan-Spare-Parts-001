@@ -52,7 +52,7 @@ const BuyerHomepage = () => {
   const [error, setError] = useState<string | null>(null);
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [cardsPerView, setCardsPerView] = useState(
-    window.innerWidth < 768 ? 2 : 4
+    () => (window.innerWidth < 768 ? 2 : 4)
   );
 
   const isRestoringRef = useRef(hasRestoreState);
@@ -65,7 +65,7 @@ const BuyerHomepage = () => {
   const carouselItems = spareParts.slice(0, 8);
   const gridItems = spareParts.slice(8, 16);
 
-  const visibleCarouselItems =
+  const visibleCarouselItems: SparePart[] =
     carouselItems.length > 0
       ? Array.from({
           length: Math.min(cardsPerView, carouselItems.length),
@@ -147,15 +147,18 @@ const BuyerHomepage = () => {
   }, []);
 
   useEffect(() => {
-    const updateCardsPerView = (): void => {
-      setCardsPerView(window.innerWidth < 768 ? 2 : 4);
+    const handleResize = (): void => {
+      const newCardsPerView =
+        window.innerWidth < 768 ? 2 : 4;
+
+      setCardsPerView((previous) =>
+        previous === newCardsPerView ? previous : newCardsPerView
+      );
     };
 
-    window.addEventListener("resize", updateCardsPerView);
+    window.addEventListener("resize", handleResize);
 
-    return () => {
-      window.removeEventListener("resize", updateCardsPerView);
-    };
+    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   useEffect(() => {
@@ -283,15 +286,6 @@ const BuyerHomepage = () => {
     return () => window.clearInterval(interval);
   }, [loading, carouselItems.length, cardsPerView]);
 
-  const handleNextCarousel = (): void => {
-    if (carouselItems.length <= cardsPerView) return;
-
-    setCarouselIndex(
-      (previous) =>
-        (previous + cardsPerView) % carouselItems.length
-    );
-  };
-
   const handlePreviousCarousel = (): void => {
     if (carouselItems.length <= cardsPerView) return;
 
@@ -324,44 +318,6 @@ const BuyerHomepage = () => {
       },
     });
   };
-
-  const renderProductCard = (item: SparePart) => (
-    <Link
-      key={item.id}
-      to={`/items/${item.id}`}
-      onClick={(event) => handleItemClick(event, item.id)}
-      className="min-w-0 text-inherit no-underline"
-    >
-      <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.15)] sm:p-3">
-        <img
-          src={item.image}
-          alt={getProductLabel(item)}
-          className="mb-[10px] mt-10 w-[80%] rounded-lg object-cover sm:mt-0 sm:w-1/2 sm:object-contain"
-        />
-
-        <h4 className="my-[5px] mb-[10px] self-start text-left text-[0.9rem] text-[#333] sm:self-auto sm:text-center sm:text-base">
-          {getProductLabel(item)}
-        </h4>
-
-        <p className="mb-[10px] text-base font-bold text-[rgb(255,0,0)] sm:text-lg">
-          KES {item.buying_price.toLocaleString()}
-          {item.discount_percentage > 0 && (
-            <span className="ml-[5px] text-xs text-[rgba(228,26,19,0.67)]">
-              (-{item.discount_percentage.toFixed(0)}%)
-            </span>
-          )}
-        </p>
-
-        <button
-          type="button"
-          onClick={(event) => handleAddToCart(item, event)}
-          className="cursor-pointer rounded-md bg-[rgb(0,64,128)] px-4 py-2 text-sm font-bold text-white transition-colors duration-200 hover:bg-[rgb(4,37,71)]"
-        >
-          {t("common.addToCart")}
-        </button>
-      </div>
-    </Link>
-  );
 
   if (error) {
     return (
@@ -396,59 +352,78 @@ const BuyerHomepage = () => {
 
         <div className="relative mb-12">
           {!loading && carouselItems.length > cardsPerView && (
-            <>
-              <button
-                type="button"
-                onClick={handlePreviousCarousel}
-                aria-label={t("buyerHomepage.previousDeals")}
-                className="absolute left-0 top-1/2 z-20 ml-[-10px] flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white shadow-md transition-all duration-200 hover:scale-105 hover:bg-gray-100 md:h-10 md:w-10"
-              >
-                <ArrowLeft size={19} strokeWidth={2} />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleNextCarousel}
-                aria-label={t("buyerHomepage.nextDeals")}
-                className="absolute right-0 top-1/2 z-20 mr-[-10px] flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white shadow-md transition-all duration-200 hover:scale-105 hover:bg-gray-100 md:h-10 md:w-10"
-              >
-                <ArrowLeft
-                  size={19}
-                  strokeWidth={2}
-                  className="rotate-180"
-                />
-              </button>
-            </>
-          )}
-
-          {loading ? (
-            <div className="grid grid-cols-2 gap-1 px-10 md:grid-cols-4 md:gap-[15px]">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <SkeletonCard key={index} />
-              ))}
-            </div>
-          ) : visibleCarouselItems.length > 0 ? (
-            <div
-              className={`grid gap-2 px-10 transition-opacity duration-300 md:gap-[15px] ${
-                cardsPerView === 2
-                  ? "grid-cols-2"
-                  : "grid-cols-4"
-              }`}
+            <button
+              type="button"
+              onClick={handlePreviousCarousel}
+              aria-label={t("buyerHomepage.previousDeals")}
+              className="absolute left-0 top-1/2 z-20 ml-[-10px] flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white shadow-md transition-all duration-200 hover:scale-105 hover:bg-gray-100 md:h-10 md:w-10"
             >
-              {visibleCarouselItems.map(renderProductCard)}
-            </div>
-          ) : (
-            <p className="text-red-600">
-              {t("buyerHomepage.noDealsAvailable")}
-            </p>
+              <ArrowLeft size={19} strokeWidth={2} />
+            </button>
           )}
+
+          <div className="grid grid-cols-2 gap-1 overflow-hidden px-10 md:grid-cols-4 md:gap-[15px]">
+            {loading ? (
+              Array.from({ length: cardsPerView }).map((_, index) => (
+                <div key={index} className="min-w-0">
+                  <SkeletonCard />
+                </div>
+              ))
+            ) : visibleCarouselItems.length > 0 ? (
+              visibleCarouselItems.map((item) => (
+                <Link
+                  key={item.id}
+                  to={`/items/${item.id}`}
+                  onClick={(event) =>
+                    handleItemClick(event, item.id)
+                  }
+                  className="min-w-0 text-inherit no-underline"
+                >
+                  <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.15)] sm:p-3">
+                    <img
+                      src={item.image}
+                      alt={getProductLabel(item)}
+                      className="mb-[10px] mt-10 w-[80%] rounded-lg object-cover sm:mt-0 sm:w-1/2 sm:object-contain"
+                    />
+
+                    <h4 className="my-[5px] mb-[10px] self-start text-left text-[0.9rem] text-[#333] sm:self-auto sm:text-center sm:text-base">
+                      {getProductLabel(item)}
+                    </h4>
+
+                    <p className="mb-[10px] text-base font-bold text-[rgb(255,0,0)] sm:text-lg">
+                      KES {item.buying_price.toLocaleString()}
+                      {item.discount_percentage > 0 && (
+                        <span className="ml-[5px] text-xs text-[rgba(228,26,19,0.67)]">
+                          (-{item.discount_percentage.toFixed(0)}%)
+                        </span>
+                      )}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={(event) =>
+                        handleAddToCart(item, event)
+                      }
+                      className="cursor-pointer rounded-md bg-[rgb(0,64,128)] px-4 py-2 text-sm font-bold text-white transition-colors duration-200 hover:bg-[rgb(4,37,71)]"
+                    >
+                      {t("common.addToCart")}
+                    </button>
+                  </div>
+                </Link>
+              ))
+            ) : (
+              <p className="text-red-600">
+                {t("buyerHomepage.noDealsAvailable")}
+              </p>
+            )}
+          </div>
         </div>
 
         <h2 className="mb-5 mt-5 text-[1.2rem] font-semibold text-red-600 sm:text-[1.5rem] lg:text-[1.8rem]">
           {t("buyerHomepage.moreDeals")}
         </h2>
 
-        <div className="mb-5 grid grid-cols-2 gap-3 md:mb-[50px] md:gap-5 lg:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] 2xl:grid-cols-5">
+        <div className="mb-5 grid grid-cols-3 gap-3 md:mb-[50px] md:grid-cols-2 md:gap-5 lg:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] 2xl:grid-cols-5">
           {loading ? (
             Array.from({ length: 8 }).map((_, index) => (
               <SkeletonCard key={index} />
@@ -458,7 +433,9 @@ const BuyerHomepage = () => {
               <Link
                 key={item.id}
                 to={`/items/${item.id}`}
-                onClick={(event) => handleItemClick(event, item.id)}
+                onClick={(event) =>
+                  handleItemClick(event, item.id)
+                }
                 className="text-inherit no-underline"
               >
                 <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.15)] sm:p-3">
@@ -483,7 +460,9 @@ const BuyerHomepage = () => {
 
                   <button
                     type="button"
-                    onClick={(event) => handleAddToCart(item, event)}
+                    onClick={(event) =>
+                      handleAddToCart(item, event)
+                    }
                     className="cursor-pointer rounded-md bg-[rgb(0,64,128)] px-4 py-2 text-sm font-bold text-white transition-colors duration-200 hover:bg-[rgb(4,37,71)]"
                   >
                     {t("common.addToCart")}
