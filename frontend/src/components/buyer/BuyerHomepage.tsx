@@ -59,6 +59,8 @@ const BuyerHomepage = () => {
       : null
   );
 
+  const mobileCarouselRef = useRef<HTMLDivElement>(null);
+
   const carouselItems = spareParts.slice(0, 8);
   const gridItems = spareParts.slice(8, 16);
 
@@ -131,6 +133,10 @@ const BuyerHomepage = () => {
         setSpareParts(items.slice(0, 16));
         setCarouselIndex(0);
         setLoading(false);
+
+        if (mobileCarouselRef.current) {
+          mobileCarouselRef.current.scrollLeft = 0;
+        }
       })
       .catch((err: unknown) => {
         console.error(err);
@@ -268,6 +274,19 @@ const BuyerHomepage = () => {
   const handlePreviousCarousel = (): void => {
     if (carouselItems.length === 0) return;
 
+    if (window.innerWidth < 768) {
+      const carousel = mobileCarouselRef.current;
+
+      if (carousel) {
+        carousel.scrollBy({
+          left: -carousel.clientWidth,
+          behavior: "smooth",
+        });
+      }
+
+      return;
+    }
+
     setCarouselIndex(
       (previous) =>
         (previous - 4 + carouselItems.length) %
@@ -335,18 +354,83 @@ const BuyerHomepage = () => {
               type="button"
               onClick={handlePreviousCarousel}
               aria-label={t("buyerHomepage.previousDeals")}
-              className="absolute left-0 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-md transition-all duration-200 cursor-pointer hover:scale-105 hover:bg-gray-100 md:h-10 md:w-10"
+              className="absolute left-0 top-1/2 z-30 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-md transition-all duration-200 hover:scale-105 hover:bg-gray-100 active:scale-95 cursor-pointer md:h-10 md:w-10"
             >
               <ArrowLeft size={19} strokeWidth={2} />
             </button>
           )}
 
-          <div className="flex gap-2 overflow-x-auto scroll-smooth px-10 touch-pan-x snap-x snap-mandatory md:gap-[15px] md:overflow-hidden md:snap-none">
+          {/* Mobile carousel: all eight products, two visible at a time */}
+          <div
+            ref={mobileCarouselRef}
+            className="flex w-full flex-nowrap gap-2 overflow-x-auto overscroll-x-contain scroll-smooth px-10 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
+            style={{ WebkitOverflowScrolling: "touch" }}
+          >
             {loading ? (
               Array.from({ length: 4 }).map((_, index) => (
                 <div
                   key={index}
-                  className="basis-[47%] flex-none md:flex-1"
+                  className="w-[calc((100%-8px)/2)] min-w-0 flex-none snap-start"
+                >
+                  <SkeletonCard />
+                </div>
+              ))
+            ) : carouselItems.length > 0 ? (
+              carouselItems.map((item) => (
+                <Link
+                  key={item.id}
+                  to={`/items/${item.id}`}
+                  onClick={(event) =>
+                    handleItemClick(event, item.id)
+                  }
+                  className="w-[calc((100%-8px)/2)] min-w-0 flex-none snap-start text-inherit no-underline"
+                >
+                  <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200">
+                    <img
+                      src={item.image}
+                      alt={getProductLabel(item)}
+                      className="mb-[10px] mt-10 w-[80%] rounded-lg object-cover sm:mt-0 sm:w-1/2 sm:object-contain"
+                    />
+
+                    <h4 className="my-[5px] mb-[10px] self-start text-left text-[0.9rem] text-[#333]">
+                      {getProductLabel(item)}
+                    </h4>
+
+                    <p className="mb-[10px] text-base font-bold text-red-600">
+                      KES {item.buying_price.toLocaleString()}
+                      {item.discount_percentage > 0 && (
+                        <span className="ml-[5px] text-xs text-[rgba(228,26,19,0.67)]">
+                          (-{item.discount_percentage.toFixed(0)}%)
+                        </span>
+                      )}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={(event) =>
+                        handleAddToCart(item, event)
+                      }
+                      className="cursor-pointer rounded-md bg-[rgb(0,64,128)] px-3 py-2 text-sm font-bold text-white transition-colors duration-200 hover:bg-[rgb(4,37,71)]"
+                    >
+                      {t("common.addToCart")}
+                    </button>
+                  </div>
+                </Link>
+              ))
+            ) : (
+              <p className="text-red-600">
+                {t("buyerHomepage.noDealsAvailable")}
+              </p>
+            )}
+          </div>
+
+          {/* Desktop carousel: original four-card layout */}
+          <div className="hidden gap-[15px] overflow-hidden px-10 md:flex">
+            {loading ? (
+              Array.from({ length: 4 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="min-w-0 flex-1"
                 >
                   <SkeletonCard />
                 </div>
@@ -359,7 +443,7 @@ const BuyerHomepage = () => {
                   onClick={(event) =>
                     handleItemClick(event, item.id)
                   }
-                  className="basis-[50%] flex-none snap-start text-inherit no-underline md:basis-[45%] lg:flex-1"
+                  className="min-w-0 flex-1 text-inherit no-underline"
                 >
                   <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.15)] sm:p-3">
                     <img
@@ -405,6 +489,7 @@ const BuyerHomepage = () => {
           {t("buyerHomepage.moreDeals")}
         </h2>
 
+        {/* Two columns on mobile and tablet */}
         <div className="mb-5 grid grid-cols-2 gap-3 md:mb-[50px] md:gap-5 lg:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] 2xl:grid-cols-5">
           {loading ? (
             Array.from({ length: 8 }).map((_, index) => (
@@ -418,7 +503,7 @@ const BuyerHomepage = () => {
                 onClick={(event) =>
                   handleItemClick(event, item.id)
                 }
-                className="text-inherit no-underline"
+                className="min-w-0 text-inherit no-underline"
               >
                 <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.15)] sm:p-3">
                   <img
