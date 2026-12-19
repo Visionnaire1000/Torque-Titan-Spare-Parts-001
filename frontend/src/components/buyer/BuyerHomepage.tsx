@@ -51,9 +51,6 @@ const BuyerHomepage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [carouselIndex, setCarouselIndex] = useState(0);
-  const [cardsPerView, setCardsPerView] = useState(
-    () => (window.innerWidth >= 768 ? 4 : 2)
-  );
 
   const isRestoringRef = useRef(hasRestoreState);
   const restoreScrollYRef = useRef<number | null>(
@@ -68,7 +65,7 @@ const BuyerHomepage = () => {
   const visibleCarouselItems: SparePart[] =
     carouselItems.length > 0
       ? Array.from({
-          length: Math.min(cardsPerView, carouselItems.length),
+          length: Math.min(4, carouselItems.length),
         }).map(
           (_, index) =>
             carouselItems[
@@ -144,16 +141,6 @@ const BuyerHomepage = () => {
 
   useEffect(() => {
     fetchSpareParts();
-  }, []);
-
-  useEffect(() => {
-    const handleResize = (): void => {
-      setCardsPerView(window.innerWidth >= 768 ? 4 : 2);
-    };
-
-    window.addEventListener("resize", handleResize);
-
-    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   useEffect(() => {
@@ -267,26 +254,23 @@ const BuyerHomepage = () => {
   }, [loading]);
 
   useEffect(() => {
-    if (loading || carouselItems.length <= cardsPerView) {
+    if (carouselItems.length < 8) {
       return;
     }
 
     const interval = window.setInterval(() => {
-      setCarouselIndex(
-        (previous) =>
-          (previous + cardsPerView) % carouselItems.length
-      );
+      setCarouselIndex((previous) => (previous + 4) % 8);
     }, 4000);
 
     return () => window.clearInterval(interval);
-  }, [loading, carouselItems.length, cardsPerView]);
+  }, [carouselItems.length]);
 
   const handlePreviousCarousel = (): void => {
-    if (carouselItems.length <= cardsPerView) return;
+    if (carouselItems.length === 0) return;
 
     setCarouselIndex(
       (previous) =>
-        (previous - cardsPerView + carouselItems.length) %
+        (previous - 4 + carouselItems.length) %
         carouselItems.length
     );
   };
@@ -346,21 +330,26 @@ const BuyerHomepage = () => {
         </h2>
 
         <div className="relative mb-12">
-          {!loading && carouselItems.length > cardsPerView && (
+          {!loading && carouselItems.length > 4 && (
             <button
               type="button"
               onClick={handlePreviousCarousel}
               aria-label={t("buyerHomepage.previousDeals")}
-              className="absolute left-0 top-1/2 z-20 ml-[-10px] flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white shadow-md transition-all duration-200 hover:scale-105 hover:bg-gray-100 md:h-10 md:w-10"
+              className="absolute left-0 top-1/2 z-20 ml-[-10px] flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-md transition-all duration-200 cursor-pointer hover:scale-105 hover:bg-gray-100 md:h-10 md:w-10"
             >
               <ArrowLeft size={19} strokeWidth={2} />
             </button>
           )}
 
-          <div className="grid grid-cols-2 gap-1 overflow-hidden px-10 md:grid-cols-4 md:gap-[15px]">
+          <div className="flex gap-1 overflow-hidden px-10 md:gap-[15px]">
             {loading ? (
-              Array.from({ length: cardsPerView }).map((_, index) => (
-                <SkeletonCard key={index} />
+              Array.from({ length: 4 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="basis-[50%] min-w-0 flex-none md:flex-1"
+                >
+                  <SkeletonCard />
+                </div>
               ))
             ) : visibleCarouselItems.length > 0 ? (
               visibleCarouselItems.map((item) => (
@@ -370,7 +359,7 @@ const BuyerHomepage = () => {
                   onClick={(event) =>
                     handleItemClick(event, item.id)
                   }
-                  className="min-w-0 text-inherit no-underline"
+                  className="basis-[50%] min-w-0 flex-none text-inherit no-underline md:basis-0 md:flex-1"
                 >
                   <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.15)] sm:p-3">
                     <img
@@ -405,7 +394,7 @@ const BuyerHomepage = () => {
                 </Link>
               ))
             ) : (
-              <p className="col-span-full text-red-600">
+              <p className="text-red-600">
                 {t("buyerHomepage.noDealsAvailable")}
               </p>
             )}
@@ -416,7 +405,7 @@ const BuyerHomepage = () => {
           {t("buyerHomepage.moreDeals")}
         </h2>
 
-        <div className="mb-5 grid grid-cols-2 gap-3 md:mb-[50px] md:grid-cols-2 md:gap-5 lg:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-2">
+        <div className="mb-5 grid grid-cols-3 gap-3 md:mb-[50px] md:grid-cols-2 max-[480px]:grid-cols-[repeat(auto-fill,minmax(120px,1fr))] md:gap-5 lg:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] 2xl:grid-cols-5">
           {loading ? (
             Array.from({ length: 8 }).map((_, index) => (
               <SkeletonCard key={index} />
