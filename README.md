@@ -70,8 +70,9 @@ The application also incorporates secure authentication, multilingual support, a
 
 - Log in using administrator authentication,supports passwords and Google Oauth.
 - Change passwords and recover forgotten passwords.
-- Delete administrator accounts.
+- Delete own administrator accounts.
 - Allow super administrators to create and remove administrators.
+- Allow super administrators to unlock admin accounts that have been locked as a result of not changing default emails within 24 hours.
 - Add new spare parts to the inventory.
 - Edit existing spare-part listings.
 - Soft-delete spare-part listings.
@@ -282,7 +283,8 @@ Connects spare parts to individual orders.
 - Subtotal.
 
 Includes methods for calculating item subtotals and updating the associated order total.
-
+ One-to-many | Orders |
+ 
 ### Model Relationships
 
 | Model | Relationship | Related Model |
@@ -302,6 +304,22 @@ Includes methods for calculating item subtotals and updating the associated orde
 | Reviews | One-to-many | ReviewReactions |
 | Orders | One-to-many | OrderItems |
 | Address | One-to-many | Orders |
+
+### Many-to-Many Relationships (Through Models)
+
+| Model | Relationship | Related Model | Through Model |
+|---|---|---|---|
+| Users | Many-to-many | SpareParts | CartItems |
+| Users | Many-to-many | Reviews | ReviewReactions |
+| Orders | Many-to-many | SpareParts | OrderItems |
+
+**Through Model Descriptions:**
+
+- **CartItems:** Connects users and spare parts, allowing users to add multiple spare parts to their carts.
+- **ReviewReactions:** Connects users and reviews, allowing users to react to multiple reviews.
+- **OrderItems:** Connects orders and spare parts, allowing each order to contain multiple spare parts.
+
+These many-to-many relationships are implemented through intermediary models containing foreign keys rather than direct Django `ManyToManyField` declarations.
 
 ---
 
@@ -411,25 +429,31 @@ python manage.py migrate
 python manage.py devSeed
 ```
 
-9. Start Redis:
+9. Install translation language models
+
+```bash
+python install_translation_models.py
+```
+
+10. Start Redis:
 
 ```bash
 redis-server
 ```
 
-10. Start the Django development server:
+11. Start the Django development server:
 
 ```bash
 python manage.py runserver
 ```
 
-11. Start the Celery worker in another terminal with the virtual environment activated:
+12. Start the Celery worker in another terminal with the virtual environment activated:
 
 ```bash
 celery -A utils.celery_worker.celery worker --loglevel=info
 ```
 
-12. Start the Celery beat in another terminal with the virtual environment activated:
+13. Start the Celery beat in another terminal with the virtual environment activated:
 
 ```bash
 celery -A utils.celery_worker.celery beat --loglevel=info
