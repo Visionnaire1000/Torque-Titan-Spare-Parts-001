@@ -454,7 +454,6 @@ def normalize_sparepart_category(category):
         normalized,
     )
 
-
 # --------------------------- SPARE PARTS -------------------------------------
 class SparePartsListView(APIView):
     permission_classes = [AllowAny]
@@ -640,9 +639,12 @@ class SparePartsListView(APIView):
             ).lower() == "true"
         )
 
+        # --------------------------- TOP DISCOUNTS --------------------------
         if top_discounts and not category:
             all_items = list(
-                queryset.order_by(
+                queryset.filter(
+                    discount_percentage__gt=0
+                ).order_by(
                     "-discount_percentage",
                     "id",
                 )
@@ -655,18 +657,14 @@ class SparePartsListView(APIView):
                     (item.category or "Other").strip().lower()
                 )
 
-                if item_category not in grouped:
-                    grouped[item_category] = []
-
-                grouped[item_category].append(item)
+                grouped.setdefault(
+                    item_category,
+                    [],
+                ).append(item)
 
             categories = sorted(
                 grouped.keys(),
-                key=lambda cat: (
-                    grouped[cat][0].discount_percentage
-                    if grouped[cat]
-                    else 0
-                ),
+                key=lambda cat: grouped[cat][0].discount_percentage,
                 reverse=True,
             )
 
@@ -676,17 +674,15 @@ class SparePartsListView(APIView):
                 added = False
 
                 for cat in categories:
-                    if not grouped[cat]:
-                        continue
+                    if grouped[cat]:
+                        selected.append(
+                            grouped[cat].pop(0)
+                        )
 
-                    selected.append(
-                        grouped[cat].pop(0)
-                    )
+                        added = True
 
-                    added = True
-
-                    if len(selected) >= per_page:
-                        break
+                        if len(selected) >= per_page:
+                            break
 
                 if not added:
                     break
@@ -701,13 +697,14 @@ class SparePartsListView(APIView):
                         )
                         for part in selected
                     ],
-                    "total": len(selected),
+                    "total": len(all_items),
                     "page": 1,
                     "pages": 1,
                 },
                 status=status.HTTP_200_OK,
             )
 
+        # --------------------------- PAGINATION -----------------------------
         total = queryset.count()
 
         start = (page - 1) * per_page
