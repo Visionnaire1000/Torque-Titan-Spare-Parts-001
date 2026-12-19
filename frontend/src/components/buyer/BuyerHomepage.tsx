@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Flame, RefreshCw } from "lucide-react";
+import { Flame, RefreshCw } from "lucide-react";
 
 import { useCart } from "../../contexts/CartContext";
 import config from "../../config";
@@ -50,7 +50,6 @@ const BuyerHomepage = () => {
   const [spareParts, setSpareParts] = useState<SparePart[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [carouselIndex, setCarouselIndex] = useState(0);
 
   const isRestoringRef = useRef(hasRestoreState);
   const restoreScrollYRef = useRef<number | null>(
@@ -58,21 +57,6 @@ const BuyerHomepage = () => {
       ? restoreState.restoreScrollY
       : null
   );
-
-  const carouselItems = spareParts.slice(0, 8);
-  const gridItems = spareParts.slice(8, 16);
-
-  const visibleCarouselItems: SparePart[] =
-    carouselItems.length > 0
-      ? Array.from({
-          length: Math.min(4, carouselItems.length),
-        }).map(
-          (_, index) =>
-            carouselItems[
-              (carouselIndex + index) % carouselItems.length
-            ]
-        )
-      : [];
 
   const translateCategory = (value: string): string => {
     const normalized = value.trim().toLowerCase();
@@ -129,7 +113,6 @@ const BuyerHomepage = () => {
         const items = Array.isArray(data.items) ? data.items : [];
 
         setSpareParts(items.slice(0, 16));
-        setCarouselIndex(0);
         setLoading(false);
       })
       .catch((err: unknown) => {
@@ -253,28 +236,6 @@ const BuyerHomepage = () => {
     };
   }, [loading]);
 
-  useEffect(() => {
-    if (carouselItems.length < 8) {
-      return;
-    }
-
-    const interval = window.setInterval(() => {
-      setCarouselIndex((previous) => (previous + 4) % 8);
-    }, 4000);
-
-    return () => window.clearInterval(interval);
-  }, [carouselItems.length]);
-
-  const handlePreviousCarousel = (): void => {
-    if (carouselItems.length === 0) return;
-
-    setCarouselIndex(
-      (previous) =>
-        (previous - 4 + carouselItems.length) %
-        carouselItems.length
-    );
-  };
-
   const handleAddToCart = (
     item: SparePart,
     event: MouseEvent<HTMLButtonElement>
@@ -322,96 +283,78 @@ const BuyerHomepage = () => {
   return (
     <>
       <div className="px-[10px] pb-[70px] pt-24 font-['Segoe_UI',Tahoma,Geneva,Verdana,sans-serif] sm:px-[15px] max-[480px]:mt-[50px] lg:px-5 max-[770px]:mt-[50px]">
-        <h2 className="mb-2 mt-2 flex items-center text-[1.2rem] font-semibold text-red-600 sm:text-[1.5rem] lg:text-[1.8rem]">
+        <h2 className="mb-5 mt-2 flex items-center text-[1.2rem] font-semibold text-red-600 sm:text-[1.5rem] lg:text-[1.8rem]">
           <span className="mr-[6px] inline-block animate-fire align-middle">
             <Flame size={24} color="red" />
           </span>
           {t("buyerHomepage.hotDeals")}
         </h2>
 
-        <div className="relative mb-12">
-          {!loading && carouselItems.length > 4 && (
-            <button
-              type="button"
-              onClick={handlePreviousCarousel}
-              aria-label={t("buyerHomepage.previousDeals")}
-              className="absolute left-0 top-1/2 z-20 ml-[-10px] flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-md transition-all duration-200 cursor-pointer hover:scale-105 hover:bg-gray-100 md:h-10 md:w-10"
-            >
-              <ArrowLeft size={19} strokeWidth={2} />
-            </button>
-          )}
+        <div className="mb-12 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-5">
+          {loading ? (
+            Array.from({ length: 8 }).map((_, index) => (
+              <SkeletonCard key={index} />
+            ))
+          ) : spareParts.length > 0 ? (
+            spareParts.slice(0, 8).map((item) => (
+              <Link
+                key={item.id}
+                to={`/items/${item.id}`}
+                onClick={(event) =>
+                  handleItemClick(event, item.id)
+                }
+                className="text-inherit no-underline"
+              >
+                <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.15)] sm:p-3">
+                  <img
+                    src={item.image}
+                    alt={getProductLabel(item)}
+                    className="mb-[10px] mt-10 w-[80%] rounded-lg object-cover sm:mt-0 sm:w-1/2 sm:object-contain"
+                  />
 
-          <div className="flex gap-1 overflow-hidden px-10 md:gap-[15px]">
-            {loading ? (
-              Array.from({ length: 4 }).map((_, index) => (
-                <div
-                  key={index}
-                  className="basis-[50%] min-w-0 flex-none md:flex-1"
-                >
-                  <SkeletonCard />
+                  <h4 className="my-[5px] mb-[10px] self-start text-left text-[0.9rem] text-[#333] sm:self-auto sm:text-center sm:text-base">
+                    {getProductLabel(item)}
+                  </h4>
+
+                  <p className="mb-[10px] text-base font-bold text-[rgb(255,0,0)] sm:text-lg">
+                    KES {item.buying_price.toLocaleString()}
+                    {item.discount_percentage > 0 && (
+                      <span className="ml-[5px] text-xs text-[rgba(228,26,19,0.67)]">
+                        (-{item.discount_percentage.toFixed(0)}%)
+                      </span>
+                    )}
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={(event) =>
+                      handleAddToCart(item, event)
+                    }
+                    className="cursor-pointer rounded-md bg-[rgb(0,64,128)] px-4 py-2 text-sm font-bold text-white transition-colors duration-200 hover:bg-[rgb(4,37,71)]"
+                  >
+                    {t("common.addToCart")}
+                  </button>
                 </div>
-              ))
-            ) : visibleCarouselItems.length > 0 ? (
-              visibleCarouselItems.map((item) => (
-                <Link
-                  key={item.id}
-                  to={`/items/${item.id}`}
-                  onClick={(event) =>
-                    handleItemClick(event, item.id)
-                  }
-                  className="basis-[50%] min-w-0 flex-none text-inherit no-underline md:basis-0 md:flex-1"
-                >
-                  <div className="flex h-full cursor-pointer flex-col items-center rounded-xl bg-white p-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_16px_rgba(0,0,0,0.15)] sm:p-3">
-                    <img
-                      src={item.image}
-                      alt={getProductLabel(item)}
-                      className="mb-[10px] mt-10 w-[80%] rounded-lg object-cover sm:mt-0 sm:w-1/2 sm:object-contain"
-                    />
-
-                    <h4 className="my-[5px] mb-[10px] self-start text-left text-[0.9rem] text-[#333] sm:self-auto sm:text-center sm:text-base">
-                      {getProductLabel(item)}
-                    </h4>
-
-                    <p className="mb-[10px] text-base font-bold text-[rgb(255,0,0)] sm:text-lg">
-                      KES {item.buying_price.toLocaleString()}
-                      {item.discount_percentage > 0 && (
-                        <span className="ml-[5px] text-xs text-[rgba(228,26,19,0.67)]">
-                          (-{item.discount_percentage.toFixed(0)}%)
-                        </span>
-                      )}
-                    </p>
-
-                    <button
-                      type="button"
-                      onClick={(event) =>
-                        handleAddToCart(item, event)
-                      }
-                      className="cursor-pointer rounded-md bg-[rgb(0,64,128)] px-4 py-2 text-sm font-bold text-white transition-colors duration-200 hover:bg-[rgb(4,37,71)]"
-                    >
-                      {t("common.addToCart")}
-                    </button>
-                  </div>
-                </Link>
-              ))
-            ) : (
-              <p className="text-red-600">
-                {t("buyerHomepage.noDealsAvailable")}
-              </p>
-            )}
-          </div>
+              </Link>
+            ))
+          ) : (
+            <p className="col-span-full text-center text-red-600">
+              {t("buyerHomepage.noDealsAvailable")}
+            </p>
+          )}
         </div>
 
         <h2 className="mb-5 mt-5 text-[1.2rem] font-semibold text-red-600 sm:text-[1.5rem] lg:text-[1.8rem]">
           {t("buyerHomepage.moreDeals")}
         </h2>
 
-        <div className="mb-5 grid grid-cols-3 gap-3 md:mb-[50px] md:grid-cols-2 max-[480px]:grid-cols-[repeat(auto-fill,minmax(120px,1fr))] md:gap-5 lg:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] 2xl:grid-cols-5">
+        <div className="mb-5 grid grid-cols-2 gap-3 md:mb-[50px] md:grid-cols-3 md:gap-5 lg:grid-cols-4 xl:grid-cols-5">
           {loading ? (
             Array.from({ length: 8 }).map((_, index) => (
               <SkeletonCard key={index} />
             ))
-          ) : gridItems.length > 0 ? (
-            gridItems.map((item) => (
+          ) : spareParts.length > 8 ? (
+            spareParts.slice(8, 16).map((item) => (
               <Link
                 key={item.id}
                 to={`/items/${item.id}`}
