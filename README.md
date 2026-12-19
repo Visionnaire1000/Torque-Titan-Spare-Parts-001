@@ -44,6 +44,19 @@ The application also incorporates secure authentication, multilingual support, a
 
 ## Features
 
+### Authentication and Account Security
+
+- Email and password authentication.
+- OTP-based account verification.
+- Secure password recovery and password-change workflows.
+- OTP expiry, resend cooldowns, verification attempt limits, and temporary lockouts.
+- Google OAuth authentication through Continue with Google.
+- Device identification and login activity tracking.
+- New-device login detection using registered device information.
+- Security alerts when an account is accessed from a previously unrecognized device.
+- Login records containing device and IP information for account activity auditing.
+- Initial administrator password expiry and change enforcement.
+
 ### Buyer Capabilities
 
 - Register and log in using email authentication.
@@ -85,25 +98,12 @@ The application also incorporates secure authentication, multilingual support, a
 - View translated buyer comments and original comments.
 - Manage spare-part information used by the multilingual translation system.
 
-### Authentication and Account Security
+### Pagination, Smart Search and Criteria Filtering 
 
-- Email and password authentication.
-- OTP-based account verification.
-- Secure password recovery and password-change workflows.
-- OTP expiry, resend cooldowns, verification attempt limits, and temporary lockouts.
-- Google OAuth authentication through Continue with Google.
-- Device identification and login activity tracking.
-- New-device login detection using registered device information.
-- Security alerts when an account is accessed from a previously unrecognized device.
-- Login records containing device and IP information for account activity auditing.
-- Initial administrator password expiry and change enforcement.
-
-### Smart Search
-
-- Smart search functionality for finding spare parts by brand and automobile type.
-- Search and filtering capabilities to help buyers locate relevant listings.
-- Support for filtering available spare parts using listing attributes.
-
+- Integration of Pagination that divides spareparts into numerous pages for easier navigation and faster loading.
+- Smart search functionality for finding spare parts by brand and automobile type using the search bar.
+- Filtering capabilities to help buyers locate relevant listings, specifically filtering by brand ,price , color.
+ 
 ### Internationalization and Translation
 
 - Multilingual frontend interface using React i18next.
@@ -284,7 +284,7 @@ Connects spare parts to individual orders.
 
 Includes methods for calculating item subtotals and updating the associated order total.
  One-to-many | Orders |
- 
+
 ### Model Relationships
 
 | Model | Relationship | Related Model |

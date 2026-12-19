@@ -117,29 +117,10 @@ urlpatterns = [
     path("admin/orders/<str:order_id>/", AdminOrdersView.as_view(), name="admin-order-detail"),
 
     # ---------------------- STRIPE CHECKOUT -------------------------------------
-    path(
-        "checkout/create-stripe-session/",
-        CreateStripeSessionView.as_view(),
-        name="create-stripe-session",
-    ),
-
-    path(
-        "checkout/verify-stripe-session/",
-        VerifyStripeSessionView.as_view(),
-        name="verify-stripe-session",
-    ),
-
-    path(
-        "checkout/stripe-cancel/",
-        CancelStripeSessionView.as_view(),
-        name="stripe-cancel",
-    ),
-
-    path(
-        "webhook/stripe/",
-        StripeWebhookView.as_view(),
-        name="stripe-webhook",
-    ),
+    path("checkout/create-stripe-session/", CreateStripeSessionView.as_view(), name="create-stripe-session"),
+    path("checkout/verify-stripe-session/", VerifyStripeSessionView.as_view(), name="verify-stripe-session"),
+    path("checkout/stripe-cancel/", CancelStripeSessionView.as_view(), name="stripe-cancel"),
+    path("webhook/stripe/", StripeWebhookView.as_view(), name="stripe-webhook"),
 
     # ---------------------- PAYSTACK CHECKOUT -------------------------------------
     path("checkout/create-paystack-session/", CreatePaystackSessionView.as_view(), name="create-paystack-session"),
