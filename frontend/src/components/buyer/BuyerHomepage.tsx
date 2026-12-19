@@ -52,7 +52,7 @@ const BuyerHomepage = () => {
   const [error, setError] = useState<string | null>(null);
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [cardsPerView, setCardsPerView] = useState(
-    () => (window.innerWidth < 768 ? 2 : 4)
+    () => (window.innerWidth >= 768 ? 4 : 2)
   );
 
   const isRestoringRef = useRef(hasRestoreState);
@@ -148,12 +148,7 @@ const BuyerHomepage = () => {
 
   useEffect(() => {
     const handleResize = (): void => {
-      const newCardsPerView =
-        window.innerWidth < 768 ? 2 : 4;
-
-      setCardsPerView((previous) =>
-        previous === newCardsPerView ? previous : newCardsPerView
-      );
+      setCardsPerView(window.innerWidth >= 768 ? 4 : 2);
     };
 
     window.addEventListener("resize", handleResize);
@@ -277,9 +272,10 @@ const BuyerHomepage = () => {
     }
 
     const interval = window.setInterval(() => {
-      setCarouselIndex((previous) => {
-        return (previous + cardsPerView) % carouselItems.length;
-      });
+      setCarouselIndex(
+        (previous) =>
+          (previous + cardsPerView) % carouselItems.length
+      );
     }, 4000);
 
     return () => window.clearInterval(interval);
@@ -288,12 +284,11 @@ const BuyerHomepage = () => {
   const handlePreviousCarousel = (): void => {
     if (carouselItems.length <= cardsPerView) return;
 
-    setCarouselIndex((previous) => {
-      return (
+    setCarouselIndex(
+      (previous) =>
         (previous - cardsPerView + carouselItems.length) %
         carouselItems.length
-      );
-    });
+    );
   };
 
   const handleAddToCart = (
@@ -365,9 +360,7 @@ const BuyerHomepage = () => {
           <div className="grid grid-cols-2 gap-1 overflow-hidden px-10 md:grid-cols-4 md:gap-[15px]">
             {loading ? (
               Array.from({ length: cardsPerView }).map((_, index) => (
-                <div key={index} className="min-w-0">
-                  <SkeletonCard />
-                </div>
+                <SkeletonCard key={index} />
               ))
             ) : visibleCarouselItems.length > 0 ? (
               visibleCarouselItems.map((item) => (
@@ -412,7 +405,7 @@ const BuyerHomepage = () => {
                 </Link>
               ))
             ) : (
-              <p className="text-red-600">
+              <p className="col-span-full text-red-600">
                 {t("buyerHomepage.noDealsAvailable")}
               </p>
             )}
@@ -423,7 +416,7 @@ const BuyerHomepage = () => {
           {t("buyerHomepage.moreDeals")}
         </h2>
 
-        <div className="mb-5 grid grid-cols-3 gap-3 md:mb-[50px] md:grid-cols-2 md:gap-5 lg:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] 2xl:grid-cols-5">
+        <div className="mb-5 grid grid-cols-2 gap-3 md:mb-[50px] md:grid-cols-2 md:gap-5 lg:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-2">
           {loading ? (
             Array.from({ length: 8 }).map((_, index) => (
               <SkeletonCard key={index} />
