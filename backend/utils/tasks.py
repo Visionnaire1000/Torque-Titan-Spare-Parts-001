@@ -177,14 +177,19 @@ SUPPORTED_TRANSLATION_LANGUAGES = {
     "nl",
 }
 
+MAX_TRANSLATION_LENGTH = 1500
+
+ARGOS_INTER_THREADS = 1
+ARGOS_INTRA_THREADS = 1
+
+_translation_cache = {}
+
 
 def get_translation_cache_key(
     text: str,
     source_language: str,
     target_language: str,
 ) -> str:
-    """Return a stable cache key for text and its language pair."""
-
     normalized_text = text.strip()
 
     text_hash = hashlib.sha256(
@@ -196,20 +201,61 @@ def get_translation_cache_key(
     )
 
 
+def _get_argos_translation(
+    source_language: str,
+    target_language: str,
+):
+    """Reuse Argos translation objects within the worker process."""
+
+    pair = (source_language, target_language)
+
+    translation = _translation_cache.get(pair)
+
+    if translation is not None:
+        return translation
+
+    import argostranslate.settings
+    import argostranslate.translate
+
+    argostranslate.settings.inter_threads = ARGOS_INTER_THREADS
+    argostranslate.settings.intra_threads = ARGOS_INTRA_THREADS
+
+    translation = (
+        argostranslate.translate.get_translation_from_codes(
+            source_language,
+            target_language,
+        )
+    )
+
+    if translation is None:
+        raise ValueError(
+            f"No installed Argos translation route: "
+            f"{source_language} -> {target_language}."
+        )
+
+    _translation_cache[pair] = translation
+
+    return translation
+
+
 def _translate_direct(
     text: str,
     source_language: str,
     target_language: str,
 ) -> str:
-    """Translate using an installed Argos direct language pair."""
+    """Translate using a cached Argos translation object."""
 
-    import argostranslate.translate
+    if len(text) > MAX_TRANSLATION_LENGTH:
+        raise ValueError(
+            f"Translation text exceeds {MAX_TRANSLATION_LENGTH} characters."
+        )
 
-    translated = argostranslate.translate.translate(
-        text,
+    translation = _get_argos_translation(
         source_language,
         target_language,
     )
+
+    translated = translation.translate(text)
 
     if not translated:
         raise ValueError(
@@ -220,12 +266,12 @@ def _translate_direct(
     return translated
 
 
-def _translate_segment_cached(
+def _translate_text(
     text: str,
     source_language: str,
     target_language: str,
 ) -> str:
-    """Translate one segment and cache its source/target pair."""
+    """Translate text and cache the result in Redis."""
 
     if source_language == target_language:
         return text
@@ -256,29 +302,12 @@ def _translate_segment_cached(
     return translated
 
 
-def _translate_text(
-    text: str,
-    source_language: str,
-    target_language: str,
-) -> str:
-    """Translate between supported languages using a direct Argos pair."""
-
-    if source_language == target_language:
-        return text
-
-    return _translate_segment_cached(
-        text,
-        source_language,
-        target_language,
-    )
-
-
 def _run_translation(
     text: str,
     source_language: str,
     target_language: str,
 ) -> dict:
-    """Shared synchronous translation implementation for Celery tasks."""
+    """Run translation and cache the result."""
 
     source_language = (
         source_language or "en"
@@ -308,13 +337,27 @@ def _run_translation(
 
     normalized_text = text.strip()
 
-    final_cache_key = get_translation_cache_key(
+    if len(normalized_text) > MAX_TRANSLATION_LENGTH:
+        raise ValueError(
+            f"Translation text exceeds {MAX_TRANSLATION_LENGTH} characters."
+        )
+
+    if source_language == target_language:
+        return {
+            "original": text,
+            "translated": text,
+            "source_language": source_language,
+            "target_language": target_language,
+            "cached": False,
+        }
+
+    cache_key = get_translation_cache_key(
         normalized_text,
         source_language,
         target_language,
     )
 
-    cached_translation = cache.get(final_cache_key)
+    cached_translation = cache.get(cache_key)
 
     if cached_translation is not None:
         return {
@@ -325,14 +368,14 @@ def _run_translation(
             "cached": True,
         }
 
-    translated_text = _translate_text(
+    translated_text = _translate_direct(
         normalized_text,
         source_language,
         target_language,
     )
 
     cache.set(
-        final_cache_key,
+        cache_key,
         translated_text,
         timeout=None,
     )
@@ -353,13 +396,9 @@ def _run_translation(
 
 
 @celery.task(
-    bind=True,
     name="utils.tasks.translate_text",
-    max_retries=3,
-    default_retry_delay=30,
 )
 def translate_text(
-    self,
     text: str,
     target_language: str,
     source_language: str = "en",
@@ -374,40 +413,28 @@ def translate_text(
         target_language or "en"
     ).strip().lower()
 
-    pending_key = (
-        f"{get_translation_cache_key(text, normalized_source, normalized_target)}"
-        ":pending"
-    )
+    pending_key = None
 
     try:
-        result = _run_translation(
+        pending_key = (
+            f"{get_translation_cache_key(text, normalized_source, normalized_target)}"
+            ":pending"
+        )
+
+        return _run_translation(
             text,
             normalized_source,
             normalized_target,
         )
 
-        cache.delete(pending_key)
-
-        return result
-
-    except Exception as exc:
+    except Exception:
         logger.exception(
             "Translation failed from %s to %s.",
             normalized_source,
             normalized_target,
         )
+        raise
 
-        if self.request.retries >= self.max_retries:
+    finally:
+        if pending_key:
             cache.delete(pending_key)
-
-            logger.error(
-                "Translation permanently failed after %s retries.",
-                self.max_retries,
-            )
-
-            raise
-
-        raise self.retry(
-            exc=exc,
-            countdown=30 * (self.request.retries + 1),
-        )

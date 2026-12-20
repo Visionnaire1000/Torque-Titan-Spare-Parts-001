@@ -209,15 +209,43 @@ def calculate_order_total(order):
     )
 
 
-def clear_user_cart(user):
-    deleted_count, _ = CartItems.objects.filter(
-        user=user
-    ).delete()
+def clear_user_cart(order):
+    deleted_count = 0
+    updated_count = 0
+
+    for order_item in order.order_items.all():
+        cart_item = (
+            CartItems.objects
+            .select_for_update()
+            .filter(
+                user=order.user,
+                sparepart_id=order_item.sparepart_id,
+            )
+            .first()
+        )
+
+        if not cart_item:
+            continue
+
+        remaining_quantity = (
+            cart_item.quantity - order_item.quantity
+        )
+
+        if remaining_quantity <= 0:
+            cart_item.delete()
+            deleted_count += 1
+        else:
+            cart_item.quantity = remaining_quantity
+            cart_item.save(
+                update_fields=["quantity"]
+            )
+            updated_count += 1
 
     print(
         f"PAYPAL CART CLEAR: "
-        f"user={user.id}, "
-        f"deleted_cart_items={deleted_count}"
+        f"user={order.user_id}, "
+        f"deleted_items={deleted_count}, "
+        f"updated_items={updated_count}"
     )
 
 
@@ -312,7 +340,7 @@ def mark_order_as_paid(order_id, payment_reference=None):
 
         order.save(update_fields=update_fields)
 
-        clear_user_cart(order.user)
+        clear_user_cart(order)
 
         order_id_value = str(order.id)
 

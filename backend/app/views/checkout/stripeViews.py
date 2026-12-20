@@ -204,10 +204,45 @@ def calculate_stripe_expected_amount(order):
     )
 
 
-def clear_user_cart(user):
-    CartItems.objects.filter(
-        user=user
-    ).delete()
+def clear_ordered_items_from_cart(order):
+    removed_count = 0
+    adjusted_count = 0
+
+    for order_item in order.order_items.all():
+        cart_item = (
+            CartItems.objects
+            .select_for_update()
+            .filter(
+                user=order.user,
+                sparepart_id=order_item.sparepart_id,
+            )
+            .first()
+        )
+
+        if cart_item is None:
+            continue
+
+        ordered_quantity = int(order_item.quantity)
+        cart_quantity = int(cart_item.quantity)
+
+        remaining_quantity = cart_quantity - ordered_quantity
+
+        if remaining_quantity <= 0:
+            cart_item.delete()
+            removed_count += 1
+        else:
+            cart_item.quantity = remaining_quantity
+            cart_item.save(
+                update_fields=["quantity"]
+            )
+            adjusted_count += 1
+
+    logger.info(
+        "Stripe cart cleanup: user=%s, removed_items=%s, adjusted_items=%s",
+        order.user_id,
+        removed_count,
+        adjusted_count,
+    )
 
 
 def get_stripe_session_value(session, key, default=None):
@@ -362,7 +397,7 @@ def mark_order_as_paid(
             update_fields=update_fields
         )
 
-        clear_user_cart(order.user)
+        clear_ordered_items_from_cart(order)
 
         order_id_value = str(order.id)
         customer_email = order.user.email

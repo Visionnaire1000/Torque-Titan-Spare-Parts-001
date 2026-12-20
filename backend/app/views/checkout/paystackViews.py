@@ -114,16 +114,60 @@ def calculate_paystack_expected_amount(order):
     )
 
 
-def clear_user_cart(user):
+def clear_ordered_items_from_cart(order):
 
-    deleted_count, _ = CartItems.objects.filter(
-        user=user
-    ).delete()
+    removed_count = 0
+    adjusted_count = 0
+
+    for order_item in order.order_items.all():
+
+        cart_item = (
+            CartItems.objects
+            .select_for_update()
+            .filter(
+                user=order.user,
+                sparepart_id=order_item.sparepart_id,
+            )
+            .first()
+        )
+
+        if cart_item is None:
+            continue
+
+        ordered_quantity = int(
+            order_item.quantity
+        )
+
+        cart_quantity = int(
+            cart_item.quantity
+        )
+
+        remaining_quantity = (
+            cart_quantity - ordered_quantity
+        )
+
+        if remaining_quantity <= 0:
+
+            cart_item.delete()
+            removed_count += 1
+
+        else:
+
+            cart_item.quantity = remaining_quantity
+
+            cart_item.save(
+                update_fields=[
+                    "quantity",
+                ]
+            )
+
+            adjusted_count += 1
 
     print(
         f"PAYSTACK CART CLEAR: "
-        f"user={user.id}, "
-        f"deleted_cart_items={deleted_count}"
+        f"user={order.user_id}, "
+        f"removed_items={removed_count}, "
+        f"adjusted_items={adjusted_count}"
     )
 
 
@@ -175,10 +219,6 @@ def mark_order_as_paid(
                     ]
                 )
 
-            clear_user_cart(
-                order.user
-            )
-
             print(
                 f"PAYSTACK PAYMENT: "
                 f"Order {order_id} is already marked as paid"
@@ -222,8 +262,8 @@ def mark_order_as_paid(
             update_fields=update_fields
         )
 
-        clear_user_cart(
-            order.user
+        clear_ordered_items_from_cart(
+            order
         )
 
         order_id_value = str(order.id)
