@@ -530,6 +530,7 @@ class SparePartsListView(APIView):
 
         target_language = get_requested_language(request)
 
+        # --------------------------- SINGLE SPARE PART ----------------------
         if part_id:
             part = get_object_or_404(
                 SpareParts,
@@ -549,6 +550,7 @@ class SparePartsListView(APIView):
                 status=status.HTTP_200_OK,
             )
 
+        # --------------------------- PAGINATION PARAMETERS ------------------
         try:
             page = int(
                 request.query_params.get("page", 1)
@@ -570,6 +572,7 @@ class SparePartsListView(APIView):
             is_deleted=False
         )
 
+        # --------------------------- FILTER PARAMETERS ----------------------
         category = normalize_sparepart_category(
             request.query_params.get("category")
         )
@@ -601,6 +604,7 @@ class SparePartsListView(APIView):
                 colour__icontains=colour
             )
 
+        # --------------------------- PRICE FILTERING ------------------------
         price_filter = request.query_params.get("price")
 
         category_ranges = self.PRICE_RANGES.get(category)
@@ -632,6 +636,7 @@ class SparePartsListView(APIView):
                     buying_price__gt=medium
                 )
 
+        # --------------------------- TOP DISCOUNTS --------------------------
         top_discounts = (
             request.query_params.get(
                 "top_discounts",
@@ -639,17 +644,19 @@ class SparePartsListView(APIView):
             ).lower() == "true"
         )
 
-        # --------------------------- TOP DISCOUNTS --------------------------
         if top_discounts and not category:
             all_items = list(
                 queryset.filter(
                     discount_percentage__gt=0
                 ).order_by(
                     "-discount_percentage",
+                    "-average_rating",
+                    "-total_reviews",
                     "id",
                 )
             )
 
+            # Group discounted products by category
             grouped = {}
 
             for item in all_items:
@@ -662,30 +669,103 @@ class SparePartsListView(APIView):
                     [],
                 ).append(item)
 
-            categories = sorted(
-                grouped.keys(),
-                key=lambda cat: grouped[cat][0].discount_percentage,
-                reverse=True,
+            # Sort products within each category by discount
+            for cat in grouped:
+                grouped[cat].sort(
+                    key=lambda item: (
+                        item.discount_percentage,
+                        item.average_rating,
+                        item.total_reviews,
+                    ),
+                    reverse=True,
+                )
+
+            # Select products round-robin across categories
+            def select_category_balanced(grouped_items, limit=8):
+                category_groups = {
+                    cat: items.copy()
+                    for cat, items in grouped_items.items()
+                    if items
+                }
+
+                categories = sorted(
+                    category_groups.keys(),
+                    key=lambda cat: (
+                        category_groups[cat][0].discount_percentage,
+                        category_groups[cat][0].average_rating,
+                        category_groups[cat][0].total_reviews,
+                    ),
+                    reverse=True,
+                )
+
+                selected = []
+
+                while len(selected) < limit:
+                    added = False
+
+                    for cat in categories:
+                        if category_groups[cat]:
+                            selected.append(
+                                category_groups[cat].pop(0)
+                            )
+
+                            added = True
+
+                            if len(selected) >= limit:
+                                break
+
+                    if not added:
+                        break
+
+                return selected
+
+            # --------------------------- HOT DEALS: FIRST 8 -----------------
+            hot_deals = select_category_balanced(
+                grouped,
+                limit=8,
             )
 
-            selected = []
+            hot_deal_ids = {
+                item.id
+                for item in hot_deals
+            }
 
-            while len(selected) < per_page:
-                added = False
+            # --------------------------- MORE DEALS: NEXT 8 -----------------
+            remaining_items = [
+                item
+                for item in all_items
+                if item.id not in hot_deal_ids
+            ]
 
-                for cat in categories:
-                    if grouped[cat]:
-                        selected.append(
-                            grouped[cat].pop(0)
-                        )
+            more_grouped = {}
 
-                        added = True
+            for item in remaining_items:
+                item_category = (
+                    (item.category or "Other").strip().lower()
+                )
 
-                        if len(selected) >= per_page:
-                            break
+                more_grouped.setdefault(
+                    item_category,
+                    [],
+                ).append(item)
 
-                if not added:
-                    break
+            for cat in more_grouped:
+                more_grouped[cat].sort(
+                    key=lambda item: (
+                        item.discount_percentage,
+                        item.average_rating,
+                        item.total_reviews,
+                    ),
+                    reverse=True,
+                )
+
+            more_deals = select_category_balanced(
+                more_grouped,
+                limit=8,
+            )
+
+            # --------------------------- COMBINE DEALS ----------------------
+            selected = hot_deals + more_deals
 
             return Response(
                 {
@@ -704,7 +784,7 @@ class SparePartsListView(APIView):
                 status=status.HTTP_200_OK,
             )
 
-        # --------------------------- PAGINATION -----------------------------
+        # --------------------------- STANDARD PAGINATION --------------------
         total = queryset.count()
 
         start = (page - 1) * per_page
@@ -734,7 +814,6 @@ class SparePartsListView(APIView):
             },
             status=status.HTTP_200_OK,
         )
-
 
 # --------------------------- REVIEWS -----------------------------------------
 class ReviewsView(APIView):
