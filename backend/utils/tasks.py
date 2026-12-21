@@ -161,9 +161,7 @@ def lock_expired_initial_admin_accounts():
 # -------------------------------- TRANSLATIONS ---------------------------------
 SUPPORTED_TRANSLATION_LANGUAGES = {
     "en",
-    "sw",
     "fr",
-    "ar",
     "zh",
     "hi",
     "es",
@@ -182,7 +180,8 @@ MAX_TRANSLATION_LENGTH = 1500
 ARGOS_INTER_THREADS = 1
 ARGOS_INTRA_THREADS = 1
 
-_translation_cache = {}
+_translation_pair = None
+_translation_object = None
 
 
 def get_translation_cache_key(
@@ -205,14 +204,14 @@ def _get_argos_translation(
     source_language: str,
     target_language: str,
 ):
-    """Reuse Argos translation objects within the worker process."""
+    """Reuse only the most recently requested Argos translation route."""
+
+    global _translation_pair, _translation_object
 
     pair = (source_language, target_language)
 
-    translation = _translation_cache.get(pair)
-
-    if translation is not None:
-        return translation
+    if _translation_pair == pair and _translation_object is not None:
+        return _translation_object
 
     import argostranslate.settings
     import argostranslate.translate
@@ -233,7 +232,8 @@ def _get_argos_translation(
             f"{source_language} -> {target_language}."
         )
 
-    _translation_cache[pair] = translation
+    _translation_pair = pair
+    _translation_object = translation
 
     return translation
 
@@ -243,7 +243,7 @@ def _translate_direct(
     source_language: str,
     target_language: str,
 ) -> str:
-    """Translate using a cached Argos translation object."""
+    """Translate using the most recently requested Argos route."""
 
     if len(text) > MAX_TRANSLATION_LENGTH:
         raise ValueError(

@@ -107,7 +107,6 @@ def _build_email_html(
                         "
                     >
 
-                        <!-- Brand header -->
                         <tr>
                             <td style="
                                 background-color: {PRIMARY_COLOR};
@@ -137,7 +136,6 @@ def _build_email_html(
                             </td>
                         </tr>
 
-                        <!-- Email heading -->
                         <tr>
                             <td style="padding: 32px 30px 15px;">
                                 <h2 style="
@@ -152,7 +150,6 @@ def _build_email_html(
                             </td>
                         </tr>
 
-                        <!-- Email message -->
                         <tr>
                             <td style="
                                 padding: 10px 30px 25px;
@@ -165,10 +162,8 @@ def _build_email_html(
                             </td>
                         </tr>
 
-                        <!-- Highlighted information -->
                         {highlight_html}
 
-                        <!-- Footer -->
                         <tr>
                             <td style="
                                 background-color: #F9FAFB;
@@ -404,7 +399,8 @@ def send_order_confirmation_email(
     payment_method: str,
 ):
     payment_method_display = {
-        "stripe": "Stripe",
+        "stripe": "Card",
+        "card": "Card",
         "mpesa": "M-PESA",
         "airtel": "Airtel Money",
         "paypal": "PayPal",
