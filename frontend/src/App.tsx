@@ -13,6 +13,7 @@ import RoleProtectedRoutes from "./components/shared/auth/RoleProtectedRoutes";
 
 //pages
 import Navbar from "./components/shared/layout/Navbar";
+import ScrollManager from "./components/shared/layout/ScrollManager";
 import Registration from "./components/shared/auth/Registration";
 import Login from "./components/shared/auth/Login";
 import ForgotPassword from "./components/shared/auth/ForgotPassword";
@@ -66,6 +67,7 @@ function App() {
   return (
     <CartProvider>
         <Router>
+           <ScrollManager />
            <Navbar />
            <div>
             <main>
