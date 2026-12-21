@@ -19,7 +19,7 @@ The application also incorporates secure authentication, multilingual support, a
 - **Redis** – Message broker for Celery and supporting infrastructure for background processing.
 - **Brevo SMTP** – Handles outgoing transactional emails, including account verification, password recovery, order notifications and new device login alerts.
 - **Cloudflare R2** – Object storage for spare-part images uploaded by administrators.
-- **Argos Translate** – Machine translation engine for translating spare-part descriptions and buyer comments.
+- **Microsoft Azure Translator** – Cloud-based translation API integrated with Django and Celery to automatically translate spare-part descriptions and buyer reviews into multiple supported languages, with Redis caching to improve response times and minimize redundant API requests.
 - **Django Channels / WebSockets** – Supports real-time notifications and updates, including order updates, review activity, and analytics data.
 - **Stripe** – Credit and debit card payment processing.
 - **PayPal** – PayPal payment processing.
@@ -108,7 +108,7 @@ The application also incorporates secure authentication, multilingual support, a
 
 - Multilingual frontend interface using React i18next.
 - Support for multiple interface languages.
-- Backend content translation using Argos Translate.
+- Backend content translation using Microsoft Translator
 - Translation of spare-part descriptions.
 - Translation of buyer review comments.
 - Ability to view translated comments and switch back to the original text.
@@ -429,31 +429,25 @@ python manage.py migrate
 python manage.py devSeed
 ```
 
-9. Install translation language models
-
-```bash
-python install_translation_models.py
-```
-
-10. Start Redis:
+9. Start Redis:
 
 ```bash
 redis-server
 ```
 
-11. Start the Django development server:
+10. Start the Django development server:
 
 ```bash
 python manage.py runserver
 ```
 
-12. Start the Celery worker in another terminal with the virtual environment activated:
+11. Start the Celery worker in another terminal with the virtual environment activated:
 
 ```bash
 celery -A utils.celery_worker.celery worker --loglevel=info
 ```
 
-13. Start the Celery beat in another terminal with the virtual environment activated:
+12. Start the Celery beat in another terminal with the virtual environment activated:
 
 ```bash
 celery -A utils.celery_worker.celery beat --loglevel=info

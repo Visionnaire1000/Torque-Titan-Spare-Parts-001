@@ -275,10 +275,13 @@ REFRESH_COOKIE_SAMESITE = env(
     "Lax",
 )
 
-
 # --------------------------GOOGLE OAUTH--------------------------
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID")
 
+# --------------------------GOOGLE TRANSLATE--------------------------
+AZURE_TRANSLATOR_KEY = os.getenv("AZURE_TRANSLATOR_KEY")
+AZURE_TRANSLATOR_REGION = os.getenv("AZURE_TRANSLATOR_REGION")
+AZURE_TRANSLATOR_ENDPOINT = os.getenv("AZURE_TRANSLATOR_ENDPOINT")
 
 #-------------------------STRIPE CONFIG-------------------------
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY")

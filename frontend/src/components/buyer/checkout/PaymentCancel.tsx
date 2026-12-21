@@ -1,22 +1,8 @@
-import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
 
-const PaymentCancel = () => {
+const PaymentCancel = (): React.JSX.Element => {
   const { t } = useTranslation();
-  const hasRun = useRef<boolean>(false);
-
-  useEffect(() => {
-    if (hasRun.current) return;
-
-    hasRun.current = true;
-
-    toast.error(t("paymentCancel.toastMessage"), {
-      autoClose: 3000,
-    });
-  }, [t]);
 
   return (
     <div className="min-h-[70vh] flex items-center justify-center p-5 mt-20">
@@ -35,9 +21,10 @@ const PaymentCancel = () => {
           {t("paymentCancel.title")}
         </h1>
 
-        <p className="text-gray-500 leading-relaxe mb-10">
+        <p className="text-gray-500 leading-relaxed mb-10">
           {t("paymentCancel.description")}
         </p>
+
         <Link
           to="/"
           className="
@@ -50,7 +37,7 @@ const PaymentCancel = () => {
             text-white
             transition-colors
             hover:bg-blue-700
-        "
+          "
         >
           {t("paymentSuccess.continueShopping")}
         </Link>

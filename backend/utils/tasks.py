@@ -1,6 +1,8 @@
 import hashlib
 import logging
+import requests
 
+from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
@@ -177,11 +179,9 @@ SUPPORTED_TRANSLATION_LANGUAGES = {
 
 MAX_TRANSLATION_LENGTH = 1500
 
-ARGOS_INTER_THREADS = 1
-ARGOS_INTRA_THREADS = 1
-
-_translation_pair = None
-_translation_object = None
+AZURE_TRANSLATION_LANGUAGE_CODES = {
+    "zh": "zh-Hans",
+}
 
 
 def get_translation_cache_key(
@@ -200,66 +200,88 @@ def get_translation_cache_key(
     )
 
 
-def _get_argos_translation(
-    source_language: str,
-    target_language: str,
-):
-    """Reuse only the most recently requested Argos translation route."""
-
-    global _translation_pair, _translation_object
-
-    pair = (source_language, target_language)
-
-    if _translation_pair == pair and _translation_object is not None:
-        return _translation_object
-
-    import argostranslate.settings
-    import argostranslate.translate
-
-    argostranslate.settings.inter_threads = ARGOS_INTER_THREADS
-    argostranslate.settings.intra_threads = ARGOS_INTRA_THREADS
-
-    translation = (
-        argostranslate.translate.get_translation_from_codes(
-            source_language,
-            target_language,
-        )
-    )
-
-    if translation is None:
-        raise ValueError(
-            f"No installed Argos translation route: "
-            f"{source_language} -> {target_language}."
-        )
-
-    _translation_pair = pair
-    _translation_object = translation
-
-    return translation
-
-
 def _translate_direct(
     text: str,
     source_language: str,
     target_language: str,
 ) -> str:
-    """Translate using the most recently requested Argos route."""
+    """Translate using Microsoft Azure Translator."""
 
     if len(text) > MAX_TRANSLATION_LENGTH:
         raise ValueError(
             f"Translation text exceeds {MAX_TRANSLATION_LENGTH} characters."
         )
 
-    translation = _get_argos_translation(
+    api_key = getattr(
+        settings,
+        "AZURE_TRANSLATOR_KEY",
+        "",
+    )
+
+    region = getattr(
+        settings,
+        "AZURE_TRANSLATOR_REGION",
+        "",
+    )
+
+    endpoint = getattr(
+        settings,
+        "AZURE_TRANSLATOR_ENDPOINT",
+        "https://api.cognitive.microsofttranslator.com",
+    ).rstrip("/")
+
+    if not api_key:
+        raise ValueError(
+            "Azure Translator API key is not configured."
+        )
+
+    source_code = AZURE_TRANSLATION_LANGUAGE_CODES.get(
         source_language,
+        source_language,
+    )
+
+    target_code = AZURE_TRANSLATION_LANGUAGE_CODES.get(
+        target_language,
         target_language,
     )
 
-    translated = translation.translate(text)
+    headers = {
+        "Ocp-Apim-Subscription-Key": api_key,
+        "Content-Type": "application/json",
+    }
+
+    if region:
+        headers["Ocp-Apim-Subscription-Region"] = region
+
+    response = requests.post(
+        f"{endpoint}/translate",
+        params={
+            "api-version": "3.0",
+            "from": source_code,
+            "to": target_code,
+        },
+        headers=headers,
+        json=[
+            {
+                "Text": text,
+            }
+        ],
+        timeout=20,
+    )
+
+    response.raise_for_status()
+
+    data = response.json()
+
+    translated = (
+        data[0]
+        .get("translations", [{}])[0]
+        .get("text")
+    ) if data else None
 
     if not translated:
         raise ValueError(
-            f"Argos returned an empty translation for "
+            f"Azure returned an empty translation for "
             f"{source_language} -> {target_language}."
         )
 

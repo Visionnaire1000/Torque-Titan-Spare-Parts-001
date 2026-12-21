@@ -3,8 +3,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useCart } from "../../../contexts/CartContext";
 import { useTranslation } from "react-i18next";
-import { toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
 import config from "../../../config";
 
 type PaymentStatus =
@@ -183,12 +181,6 @@ const PaymentSuccess = (): React.JSX.Element => {
 
         if (!cancelled) {
           setPaymentStatus("failed");
-
-          toast.error(
-            error instanceof Error
-              ? error.message
-              : t("paymentSuccess.errors.paymentCompletionFailed")
-          );
         }
       }
     };

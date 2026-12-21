@@ -1,4 +1,5 @@
 import html
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
@@ -13,6 +14,13 @@ ACCENT_COLOR = "#F97316"
 BACKGROUND_COLOR = "#F3F4F6"
 TEXT_COLOR = "#1F2937"
 MUTED_COLOR = "#6B7280"
+
+
+def _format_currency_amount(amount: str) -> str:
+    try:
+        return format(Decimal(str(amount)), ",")
+    except (InvalidOperation, ValueError):
+        return str(amount)
 
 
 def _build_email_html(
@@ -409,6 +417,8 @@ def send_order_confirmation_email(
         str(payment_method).title(),
     )
 
+    formatted_total = _format_currency_amount(total_price)
+
     subject = "Your Order Has Been Confirmed"
 
     message = (
@@ -418,7 +428,7 @@ def send_order_confirmation_email(
         f"Order ID: {order_id}\n"
         "Payment Status: Paid\n"
         f"Payment Method: {payment_method_display}\n"
-        f"Order Total: KES {total_price}\n\n"
+        f"Order Total: KES {formatted_total}\n\n"
         "Thank you for shopping with Torque Titan!"
     )
 
@@ -444,6 +454,8 @@ def send_order_cancellation_email(
         str(payment_method).title(),
     )
 
+    formatted_total = _format_currency_amount(total_price)
+
     subject = "Your Order Has Been Cancelled"
 
     if payment_method_lower in ["mpesa", "airtel"]:
@@ -461,7 +473,7 @@ def send_order_cancellation_email(
         f"Order ID: {order_id}\n"
         "Order Status: Cancelled\n"
         f"Payment Method: {payment_method_display}\n"
-        f"Order Total: KES {total_price}\n\n"
+        f"Order Total: KES {formatted_total}\n\n"
         f"{refund_message}\n\n"
         "Thank you for shopping with Torque Titan."
     )
